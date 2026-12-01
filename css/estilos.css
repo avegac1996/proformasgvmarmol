@@ -199,7 +199,7 @@ details.mas summary { min-height: 52px; display: flex; align-items: center; font
 .consejos li { margin-bottom: 8px; }
 .dictado { min-height: 200px; margin-top: 12px; }
 
-.hoja-marco { overflow: hidden; border: 2px solid var(--gris-claro); border-radius: 8px; background: var(--blanco); }
+.hoja-marco { padding: 8px; border-radius: 10px; background: var(--gris-claro); }
 
 /* ---------- ajustes ---------- */
 .tarjeta { background: var(--blanco); border: 2px solid var(--gris-claro); border-radius: 16px; padding: 14px; margin-bottom: 14px; }
@@ -216,51 +216,9 @@ details.mas summary { min-height: 52px; display: flex; align-items: center; font
   font-size: 1rem; font-weight: 600; box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
 }
 
-/* ---------- hoja de la proforma (vista previa, 816 px = Carta) ---------- */
-.hoja {
-  width: 816px; transform-origin: top left;
-  padding: 48px 56px; background: var(--blanco); color: #000;
-  font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.35;
-}
-.h-layout { width: 100%; border-collapse: collapse; }
-.h-layout td { padding: 0; vertical-align: top; }
-.h-der { text-align: right; }
-.h-encabezado td { vertical-align: middle; }
-.h-logo img { max-height: 105px; max-width: 210px; }
-.h-ovalo {
-  width: 205px; height: 104px; border-radius: 50%; background: var(--azul); color: var(--blanco);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-  font-weight: 700; line-height: 1.05; box-shadow: 4px 5px 0 #c7ccd1;
-}
-.h-ovalo span { display: block; }
-.h-ovalo span:first-child { font-size: 32px; }
-.h-ovalo span:last-child { font-size: 19px; }
-.h-servicios { display: inline-block; text-align: left; margin: 0; padding-left: 18px; font-size: 15px; }
-.h-servicios li::marker { color: var(--azul); }
-.h-contacto { margin-top: 18px; border-bottom: 2px solid var(--azul); font-size: 13.5px; }
-.h-contacto td { padding-bottom: 8px; }
-.h-contacto td + td { padding-left: 30px; }
-.h-email { color: var(--azul-claro); text-decoration: underline; }
-.h-titulo { text-align: center; font-size: 17.5px; margin: 26px 0 16px; }
-.h-meta p { margin: 0 0 4px; }
-.h-numero { font-weight: 700; white-space: nowrap; }
-.h-desc { margin: 14px 0; }
-.h-tabla { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
-.h-tabla th, .h-tabla td { border: 1px solid var(--gris); padding: 6px 7px; vertical-align: top; }
-.h-tabla th { background: var(--gris-claro); text-align: left; }
-.h-tabla .num { text-align: right; white-space: nowrap; }
-.h-grupo td { background: #f2f2f2; font-weight: 700; color: var(--azul); }
-.h-total td, .h-total-op td { font-weight: 700; }
-.h-total td:first-child, .h-total-op td:first-child { text-align: right; }
-.h-total td { background: var(--gris-claro); font-size: 15px; }
-.h-nota-op { margin: 4px 0; font-size: 12.5px; }
-.h-nota { font-size: 12.5px; margin: 18px 0; }
-.h-pie td { vertical-align: bottom; }
-.h-firma { text-align: center; width: 240px; }
-.h-firma img { max-height: 78px; max-width: 210px; display: block; margin: 0 auto; }
-.h-linea { border-top: 1px solid #000; margin-top: 70px; }
-.h-firma img + .h-linea { margin-top: 0; }
-.h-firma p { margin: 5px 0 0; }
+/* ---------- vista previa: páginas del PDF dibujadas en canvas (js/vista.js) ---------- */
+#hoja { display: grid; gap: 10px; }
+#hoja .pagina { display: block; width: 100%; height: auto; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); }
 
 /* ---------- pantallas grandes ---------- */
 @media (min-width: 700px) {
@@ -269,3 +227,14 @@ details.mas summary { min-height: 52px; display: flex; align-items: center; font
   .enlaces { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 }
 .mas-icono { font-weight: 800; font-size: 1.5em; line-height: 1; }
+
+/* paso 3: varios trabajos y trabajo propio */
+.otro-trabajo { margin-top: 18px; padding: 14px; background: var(--blanco); border: 2px dashed var(--azul); border-radius: 16px; }
+.otro-trabajo .btn-grande { margin-top: 10px; }
+.vista-texto { margin-top: 14px; padding: 12px 14px; background: var(--azul-fondo); border-radius: 14px; }
+
+/* "¿Cómo se cobra?" con tres opciones */
+.segmento.tres { grid-template-columns: 1fr 1fr 1fr; }
+.segmento.tres button { font-size: .95rem; line-height: 1.15; padding: 6px 4px; }
+
+.color-campo { margin-top: 22px; padding: 14px; background: var(--blanco); border: 2px solid var(--gris-claro); border-radius: 16px; }

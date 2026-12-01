@@ -39,7 +39,8 @@ test('genera un PDF válido con xref correcto', () => {
   // cada desplazamiento apunta al inicio de su objeto
   const ofs = [...s.slice(xref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
   ofs.forEach((o, i) => assert.equal(s.slice(o, o + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`));
-  assert.ok(s.includes('(PROFORMA DE MESONES DE GRANITO)'));
+  assert.ok(s.includes('(PROFORMA)'));
+  assert.ok(s.includes('(MESONES DE GRANITO)'));
   assert.ok(s.includes('($ 384.00)'));
   assert.ok(s.includes('\\(con paréntesis\\)'.replace('é', '\xe9')));
   assert.ok(s.includes('\xd1usta')); // Ñ en WinAnsi
@@ -48,7 +49,8 @@ test('genera un PDF válido con xref correcto', () => {
 test('muchas líneas pasan a una segunda página', () => {
   const lineas = Array.from({ length: 45 }, (_, i) => ({ area: 'Área ' + i, cantidad: 1, unidad: 'ml', precio: 10 }));
   const s = texto(generar(proforma(lineas), cfg));
-  assert.match(s, /\/Count 2/);
+  assert.ok(Number(s.match(/\/Count (\d+)/)[1]) >= 2);
+  assert.ok(s.includes('continuaci\xf3n'));
 });
 
 test('medidas de texto y partición de líneas', () => {

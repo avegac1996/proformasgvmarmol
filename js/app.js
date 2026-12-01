@@ -27,20 +27,62 @@
   };
 
   const MATERIALES = ['Piedra sinterizada', 'Cuarzo', 'Granito', 'Mármol', 'Porcelanato', 'Piedra sinterizada o cuarzo'];
+  // Trabajos para tocar. Se pueden elegir varios; los "servicio" no son fabricación.
+  // Los que el usuario escribe con "Otro trabajo" se guardan en config.trabajosPropios.
   const TRABAJOS = {
-    cocina: { etiqueta: 'Mesones de cocina', frase: 'mesones de cocina', titulo: 'mesones', unidad: 'ml' },
-    bano: { etiqueta: 'Mesones de baño', frase: 'mesones de baño', titulo: 'mesones', unidad: 'ml' },
-    cocinabano: { etiqueta: 'Cocina y baños', frase: 'mesones de cocina y baños', titulo: 'mesones', unidad: 'ml' },
-    counter: { etiqueta: 'Counter o cascada', frase: 'counter', titulo: 'counter', unidad: 'ml' },
-    paredes: { etiqueta: 'Paredes (revestimiento)', frase: 'revestimiento de paredes', titulo: 'revestimiento', unidad: 'm2' },
-    pisos: { etiqueta: 'Pisos', frase: 'pisos', titulo: 'pisos', unidad: 'm2' },
-    gradas: { etiqueta: 'Gradas', frase: 'gradas', titulo: 'gradas', unidad: 'ml' },
-    otro: { etiqueta: 'Otro trabajo', frase: '', titulo: '', unidad: 'ml' },
+    cocina: { etiqueta: 'Mesones de cocina', frase: 'mesones de cocina', titulo: 'mesones', unidad: 'ml', areas: ['Cocina', 'Isla', 'Cascada', 'Backsplash'] },
+    bano: { etiqueta: 'Mesones de baño', frase: 'mesones de baño', titulo: 'mesones', unidad: 'ml', areas: ['Baño'] },
+    counter: { etiqueta: 'Counter o cascada', frase: 'counter', titulo: 'counter', unidad: 'ml', areas: ['Counter', 'Cascada'] },
+    barrederas: { etiqueta: 'Barrederas', frase: 'barrederas', titulo: 'barrederas', unidad: 'ml', areas: ['Barrederas'] },
+    paredes: { etiqueta: 'Paredes (revestimiento)', frase: 'revestimiento de paredes', titulo: 'revestimiento', unidad: 'm2', areas: ['Pared'] },
+    pisos: { etiqueta: 'Pisos', frase: 'pisos', titulo: 'pisos', unidad: 'm2', areas: ['Piso'] },
+    gradas: { etiqueta: 'Gradas', frase: 'gradas', titulo: 'gradas', unidad: 'ml', areas: ['Gradas'] },
+    arreglo: { etiqueta: 'Arreglos o reparaciones', frase: 'arreglo de mesones', titulo: 'arreglos', unidad: 'fijo', servicio: true, areas: ['Arreglo de mesón'] },
   };
   const AREAS_RAPIDAS = ['Cocina', 'Baño', 'Isla', 'Cascada', 'Backsplash', 'Counter', 'Pared', 'Piso'];
-  const UNIDAD_CORTA = { ml: 'm', m2: 'm²', u: 'u' };
-  const UNIDAD_HOJA = { ml: 'ml', m2: 'm²', u: 'u' };
-  const PREGUNTAS = { 1: '¿Para quién es la proforma?', 2: '¿Qué material?', 3: '¿Qué trabajo es?', 4: 'Medidas y precios' };
+  const UNIDAD_CORTA = { ml: 'm', m2: 'm²', u: 'u', fijo: '' };
+  const UNIDAD_HOJA = { ml: 'ml', m2: 'm²', u: 'u', fijo: '' };
+
+  // Lo que incluye el precio, como lista (acepta proformas viejas que lo tenían como texto).
+  function incluyeDe(p) {
+    if (Array.isArray(p.incluyeLista)) return p.incluyeLista;
+    return String(p.incluye || '')
+      .split(/\s*,\s*|\s+y\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  function ponerIncluye(p, lista) {
+    p.incluyeLista = lista;
+    p.incluye = listaConY(lista);
+  }
+
+  function listaConY(items) {
+    return items.length <= 1 ? items.join('') : items.slice(0, -1).join(', ') + ' y ' + items[items.length - 1];
+  }
+
+  // Trabajos de la proforma (acepta proformas guardadas con el formato anterior de un solo trabajo).
+  function trabajosDe(p) {
+    if (Array.isArray(p.trabajos)) return p.trabajos;
+    if (p.trabajo === 'cocinabano') return ['cocina', 'bano'];
+    return p.trabajo && TRABAJOS[p.trabajo] ? [p.trabajo] : [];
+  }
+
+  // Lugares para tocar en "¿Dónde va?" según los trabajos elegidos, con la forma de cobro de cada uno.
+  function lugaresRapidos(p) {
+    const mapa = new Map();
+    for (const k of trabajosDe(p)) {
+      const t = TRABAJOS[k];
+      if (t) t.areas.forEach((a) => mapa.has(a) || mapa.set(a, t.unidad));
+      else mapa.has(k) || mapa.set(k, 'fijo');
+    }
+    AREAS_RAPIDAS.forEach((a) => mapa.has(a) || mapa.set(a, null));
+    return [...mapa.entries()].slice(0, 14);
+  }
+  const PREGUNTAS = { 1: '¿Para quién es la proforma?', 2: '¿Qué material?', 3: '¿Qué trabajo es?', 4: '¿Qué incluye el precio?', 5: 'Medidas y precios' };
+  const PASOS = 5;
+  const PASO_MEDIDAS = 5;
+  const COLORES = ['Blanco', 'Negro', 'Gris', 'Beige', 'Negro brillante', 'Blanco Carrara', 'Negro San Gabriel', 'Café'];
+  const INCLUYE_OPCIONES = ['materiales', 'transporte', 'mano de obra', 'instalación', 'salpicaderos', 'perforaciones', 'filo redondo', 'pulido', 'retiro de escombros'];
 
   // ------------------------------------------------------------------ almacenamiento
 
@@ -144,7 +186,7 @@
       actualizada: null,
       fecha: hoyISO(),
       material: '',
-      trabajo: '',
+      trabajos: [],
       tipo: '',
       titulo: '',
       textoManual: false,
@@ -152,6 +194,8 @@
       atencion: '',
       descripcion: '',
       incluye: config.incluye,
+      incluyeLista: null,
+      color: '',
       modo: 'suma',
       grupos: [{ nombre: '', lineas: [] }],
       tiempoEntrega: config.entrega,
@@ -162,16 +206,26 @@
     };
   }
 
+  /* Arma título y descripción con el material y TODOS los trabajos elegidos:
+     "Fabricación e instalación de mesones de cocina y baño y barrederas en granito. Arreglo de mesones. Colocación de plancha en pared" */
   function actualizarTextos(p) {
     if (p.textoManual) return;
-    const t = TRABAJOS[p.trabajo];
+    const ks = trabajosDe(p);
     const mat = (p.material || '').toLowerCase();
-    if (!t || p.trabajo === 'otro') {
-      p.titulo = mat || p.titulo;
-      return;
+    let fab = ks.filter((k) => TRABAJOS[k] && !TRABAJOS[k].servicio).map((k) => TRABAJOS[k].frase);
+    if (fab.includes('mesones de cocina') && fab.includes('mesones de baño')) {
+      fab = fab.filter((f) => f !== 'mesones de baño').map((f) => (f === 'mesones de cocina' ? 'mesones de cocina y baño' : f));
     }
-    p.descripcion = `Fabricación e instalación de ${t.frase}${mat ? ' en ' + mat : ''}`;
-    p.titulo = mat ? `${t.titulo} de ${mat}` : t.titulo;
+    const frases = [];
+    const color = String(p.color || '').trim().toLowerCase().replace(/^color\s+/, '');
+    const enMaterial = mat ? ` en ${mat}${color ? ' color ' + color : ''}` : '';
+    if (fab.length) frases.push(`Fabricación e instalación de ${listaConY(fab)}${enMaterial}`);
+    ks.filter((k) => !TRABAJOS[k] || TRABAJOS[k].servicio).forEach((k) => frases.push(capitalizar(TRABAJOS[k] ? TRABAJOS[k].frase : k)));
+    p.descripcion = frases.join('. ');
+    const titulos = [...new Set(ks.map((k) => (TRABAJOS[k] ? TRABAJOS[k].titulo : null)))];
+    if (ks.length && titulos.length === 1 && titulos[0]) p.titulo = mat ? `${titulos[0]} de ${mat}` : titulos[0];
+    else if (ks.length) p.titulo = mat ? `trabajos de ${mat}` : 'trabajos';
+    else p.titulo = mat;
   }
 
   let guardarTimer;
@@ -229,16 +283,20 @@
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, c.width, c.height);
         ctx.drawImage(img, 0, 0);
-        ok({ data: atob(c.toDataURL('image/jpeg', 0.92).split(',')[1]), w: c.width, h: c.height });
+        const jpg = c.toDataURL('image/jpeg', 0.92);
+        ok({ data: atob(jpg.split(',')[1]), w: c.width, h: c.height, src: jpg });
       };
       img.onerror = () => ok(null);
       img.src = dataURL;
     });
   }
+  // Firma de Gustavo Vega tomada de las proformas originales; en Ajustes se puede cambiar por otra.
+  const FIRMA_INCLUIDA = 'img/firma.png';
+  const firmaActual = () => config.firma || (config.sinFirma ? '' : FIRMA_INCLUIDA);
   let imagenesPDF = { firma: null, logo: null };
   let imagenesListas = Promise.resolve();
   function prepararImagenes() {
-    imagenesListas = Promise.all([jpegDesde(config.firma), jpegDesde(config.logo)]).then(([firma, logo]) => (imagenesPDF = { firma, logo }));
+    imagenesListas = Promise.all([jpegDesde(firmaActual()), jpegDesde(config.logo)]).then(([firma, logo]) => (imagenesPDF = { firma, logo }));
   }
 
   const nombreArchivo = (p) => `Proforma_${numeroTxt(p.numero)}_${slug(p.cliente || p.atencion)}_${p.fecha}`;
@@ -342,71 +400,22 @@
 
   // ------------------------------------------------------------------------ hoja (vista previa)
 
-  function htmlHoja(p) {
-    const t = totales(p);
-    const opciones = esOpciones(p);
-    const unidades = new Set(p.grupos.flatMap((g) => g.lineas.map((l) => l.unidad)));
-    const colPrecio = unidades.size === 1 && unidades.has('m2') ? 'Valor por m²' : unidades.size === 1 && unidades.has('ml') ? 'Valor por ml' : 'Valor unitario';
-    const servicios = config.servicios.split(',').map((s) => s.trim()).filter(Boolean);
-    const desc = (p.descripcion || '').trim().replace(/\.?$/, p.descripcion ? '.' : '');
-    const incluye = p.incluye && !/incluye/i.test(desc) ? ` Incluye: ${p.incluye}.` : '';
-    let filas = '';
-    p.grupos.forEach((g, gi) => {
-      if (p.grupos.length > 1 || g.nombre) {
-        const et = opciones ? `Opción ${gi + 1}${g.nombre ? ': ' + g.nombre : ''}` : g.nombre || `Material ${gi + 1}`;
-        filas += `<tr class="h-grupo"><td colspan="4">${esc(et)}</td></tr>`;
-      }
-      g.lineas.forEach((l) => {
-        filas += `<tr><td>${esc(l.area)}</td>
-          <td class="num">${l.cantidad !== null && l.cantidad !== undefined ? dec(l.cantidad) + ' ' + UNIDAD_HOJA[l.unidad] : ''}</td>
-          <td class="num">${l.precio !== null && l.precio !== undefined ? dinero(l.precio) : '—'}</td>
-          <td class="num">${dinero(subtotalLinea(l))}</td></tr>`;
-      });
-      if (opciones) filas += `<tr class="h-total-op"><td colspan="3">Total opción ${gi + 1}</td><td class="num">${dinero(t.porGrupo[gi])}</td></tr>`;
-    });
-    if (!opciones) filas += `<tr class="h-total"><td colspan="3">TOTAL</td><td class="num">${dinero(t.general)}</td></tr>`;
-    const partes = config.empresa.split(' ');
-    const logo = config.logo ? `<img src="${esc(config.logo)}" alt="Logo">` : `<div class="h-ovalo"><span>${esc(partes[0])}</span><span>${esc(partes.slice(1).join(' '))}</span></div>`;
-    return `
-      <table class="h-layout h-encabezado"><tr>
-        <td class="h-logo">${logo}</td>
-        <td class="h-der"><ul class="h-servicios">${servicios.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></td>
-      </tr></table>
-      <table class="h-layout h-contacto"><tr>
-        <td><b>Dir. :</b> ${esc(config.direccion)}<br><b>Telf. :</b> ${esc(config.telefonos)}</td>
-        <td><b>E-mail:</b> <span class="h-email">${esc(config.email)}</span><br><b>RUC:</b> ${esc(config.ruc)}</td>
-      </tr></table>
-      <h1 class="h-titulo">PROFORMA DE ${esc((p.titulo || '').toUpperCase())}</h1>
-      <table class="h-layout h-meta"><tr>
-        <td>${p.cliente ? `<p><b>Cliente:</b> ${esc(p.cliente)}</p>` : ''}<p><b>Atención:</b> ${esc(p.atencion)}</p><p><b>Fecha:</b> ${esc(fechaLarga(p.fecha))}</p></td>
-        <td class="h-der h-numero">Proforma N.º ${numeroTxt(p.numero)}</td>
-      </tr></table>
-      ${desc || incluye ? `<p class="h-desc"><b>Descripción:</b><br>${esc(desc)}${esc(incluye)}</p>` : ''}
-      <table class="h-tabla"><thead><tr><th>Área</th><th class="num">Cantidad</th><th class="num">${colPrecio}</th><th class="num">Subtotal</th></tr></thead><tbody>${filas}</tbody></table>
-      ${opciones ? '<p class="h-nota-op">Los valores corresponden a opciones alternativas; el cliente elige una.</p>' : ''}
-      <p class="h-nota"><b>Nota:</b> ${esc(config.nota)} Tiempo aproximado de entrega: ${esc(p.tiempoEntrega || config.entrega)}.</p>
-      <table class="h-layout h-pie"><tr>
-        <td class="h-pago"><b>Forma de pago:</b><br>${esc(p.anticipo)}% Inicio de obra<br>${esc(100 - (Number(p.anticipo) || 0))}% Contra entrega</td>
-        <td class="h-firma">${config.firma ? `<img src="${esc(config.firma)}" alt="Firma">` : ''}<div class="h-linea"></div><p><b>${esc(config.contratista)}</b><br>Contratista</p></td>
-      </tr></table>`;
-  }
-
-  function ajustarHoja() {
-    const marco = $('.hoja-marco');
-    const hoja = $('#hoja');
-    if (!marco || !hoja) return;
-    const s = Math.min(1, marco.clientWidth / 816);
-    hoja.style.transform = `scale(${s})`;
-    marco.style.height = Math.ceil(hoja.offsetHeight * s) + 'px';
-  }
-  function pintarHoja() {
+  // Vista previa = el mismo PDF dibujado en pantalla (js/vista.js).
+  let pintando = 0;
+  async function pintarHoja() {
     const h = $('#hoja');
-    if (h && estado.actual) {
-      h.innerHTML = htmlHoja(estado.actual);
-      ajustarHoja();
-    }
+    if (!h || !estado.actual) return;
+    const turno = ++pintando;
+    await imagenesListas;
+    if (turno !== pintando || !h.isConnected) return;
+    await window.ProformaVista.pintar(h, window.ProformaPDF.construir(estado.actual, config, imagenesPDF));
   }
-  window.addEventListener('resize', ajustarHoja);
+  let pintarTimer;
+  const pintarPronto = () => {
+    clearTimeout(pintarTimer);
+    pintarTimer = setTimeout(pintarHoja, 250);
+  };
+  window.addEventListener('resize', pintarPronto);
 
   // ------------------------------------------------------------------------ pantallas
 
@@ -424,7 +433,7 @@
     const cuerpo = v === 'paso' ? vPaso() : v === 'revisar' ? vRevisar() : v === 'dictar' ? vDictar() : v === 'ajustes' ? vAjustes() : vInicio();
     app.innerHTML = cabecera() + `<main class="vista-${v}">${cuerpo}</main>`;
     if (v === 'revisar') pintarHoja();
-    if (v === 'paso' && estado.paso === 4) actualizarResultadoForm();
+    if (v === 'paso' && estado.paso === PASO_MEDIDAS) actualizarResultadoForm();
     window.scrollTo(0, mantenerScroll ? scroll : 0);
   }
 
@@ -495,27 +504,62 @@
           otro || estado.materialOtro
             ? `<div class="campo"><label for="f-material">¿Cuál material?</label><div class="con-mic"><input id="f-material" data-campo-p="material" value="${esc(otro ? p.material : '')}" autocomplete="off">${micBoton('f-material', 'material')}</div></div>`
             : ''
-        }`;
-    } else if (n === 3) {
-      cuerpo = `
-        <p class="sub">Toque una opción.</p>
-        <div class="tiles">
-          ${Object.entries(TRABAJOS)
-            .map(([k, t]) => `<button class="tile ${p.trabajo === k ? 'sel' : ''}" data-accion="trabajo" data-t="${k}">${t.etiqueta}</button>`)
-            .join('')}
-        </div>
+        }
         ${
-          p.trabajo === 'otro'
-            ? `<div class="campo"><label for="f-descripcion">Describa el trabajo</label><div class="con-mic"><textarea id="f-descripcion" data-campo-p="descripcion" rows="3" placeholder="Ej.: Fabricación e instalación de mesón de bar">${esc(p.descripcion)}</textarea>${micBoton('f-descripcion', 'trabajo')}</div></div>`
+          p.material
+            ? `<div class="campo color-campo">
+                <label for="f-color">Color <small>(opcional: si no quiere ponerlo, toque Siguiente)</small></label>
+                <div class="chips">${COLORES.map((c) => `<button class="chip ${p.color === c ? 'sel' : ''}" data-accion="color" data-c="${c}">${c}</button>`).join('')}</div>
+                <div class="con-mic"><input id="f-color" data-campo-p="color" value="${esc(p.color || '')}" autocomplete="off" placeholder="Escriba otro color">${micBoton('f-color', 'color')}</div>
+              </div>`
             : ''
         }`;
+    } else if (n === 3) {
+      const elegidos = trabajosDe(p);
+      const propios = [...(config.trabajosPropios || []), ...elegidos.filter((k) => !TRABAJOS[k])];
+      const todos = [...Object.keys(TRABAJOS), ...new Set(propios)];
+      cuerpo = `
+        <p class="sub">Toque <b>todos</b> los que lleva. Puede elegir varios.</p>
+        <div class="tiles">
+          ${todos
+            .map((k) => {
+              const sel = elegidos.includes(k);
+              return `<button class="tile ${sel ? 'sel' : ''}" data-accion="trabajo" data-t="${esc(k)}" aria-pressed="${sel}">${sel ? '✓ ' : ''}${esc(TRABAJOS[k] ? TRABAJOS[k].etiqueta : capitalizar(k))}</button>`;
+            })
+            .join('')}
+        </div>
+        <div class="campo otro-trabajo">
+          <label for="f-otro-trabajo">¿Lleva otro trabajo que no está arriba?</label>
+          <div class="con-mic"><input id="f-otro-trabajo" autocomplete="off" placeholder="Ej.: Colocación de plancha en pared">${micBoton('f-otro-trabajo', 'otro trabajo')}</div>
+          <button class="btn-grande ancho" data-accion="agregar-trabajo"><span class="mas-icono">+</span> Agregar este trabajo</button>
+        </div>
+        ${p.descripcion ? `<div class="vista-texto"><b>En la proforma dirá:</b><br>${esc(p.descripcion)}.</div>` : ''}`;
+    } else if (n === 4) {
+      const elegidos = incluyeDe(p);
+      const todos = [...new Set([...INCLUYE_OPCIONES, ...(config.incluyePropios || []), ...elegidos])];
+      cuerpo = `
+        <p class="sub">Toque para marcar o quitar. Puede elegir varios, o ninguno.</p>
+        <div class="tiles">
+          ${todos
+            .map((k) => {
+              const sel = elegidos.includes(k);
+              return `<button class="tile ${sel ? 'sel' : ''}" data-accion="incluye" data-i="${esc(k)}" aria-pressed="${sel}">${sel ? '✓ ' : ''}${esc(capitalizar(k))}</button>`;
+            })
+            .join('')}
+        </div>
+        <div class="campo otro-trabajo">
+          <label for="f-otro-incluye">¿Incluye algo más?</label>
+          <div class="con-mic"><input id="f-otro-incluye" autocomplete="off" placeholder="Ej.: salpicaderos de 10 cm">${micBoton('f-otro-incluye', 'qué incluye')}</div>
+          <button class="btn-grande ancho" data-accion="agregar-incluye"><span class="mas-icono">+</span> Agregar</button>
+        </div>
+        <div class="vista-texto">${elegidos.length ? `<b>En la proforma dirá:</b><br>Incluye: ${esc(listaConY(elegidos))}.` : 'No se pondrá qué incluye.'}</div>`;
     } else {
       cuerpo = vMedidas(p);
     }
-    const etiquetaSig = estado.desdeRevisar ? '✔ Ver la proforma' : n === 4 ? '✔ Terminar' : 'Siguiente ▶';
+    const etiquetaSig = estado.desdeRevisar ? '✔ Ver la proforma' : n === PASO_MEDIDAS ? '✔ Terminar' : 'Siguiente ▶';
     return `
-      <div class="progreso">${[1, 2, 3, 4].map((i) => `<span class="${i < n ? 'hecho' : i === n ? 'actual' : ''}"></span>`).join('')}</div>
-      <p class="paso-num">Paso ${n} de 4</p>
+      <div class="progreso">${Array.from({ length: PASOS }, (_, i) => i + 1).map((i) => `<span class="${i < n ? 'hecho' : i === n ? 'actual' : ''}"></span>`).join('')}</div>
+      <p class="paso-num">Paso ${n} de ${PASOS}</p>
       <h1 class="pregunta">${PREGUNTAS[n]}</h1>
       ${cuerpo}
       <div class="nav-pasos">
@@ -552,7 +596,7 @@
         const calc =
           l.precio !== null && l.precio !== undefined
             ? `${dec(l.cantidad)} ${UNIDAD_CORTA[l.unidad]} × ${dinero(l.precio)}`
-            : `${l.cantidad !== null && l.cantidad !== undefined ? dec(l.cantidad) + ' ' + UNIDAD_CORTA[l.unidad] + ' · ' : ''}valor total`;
+            : `${l.cantidad !== null && l.cantidad !== undefined ? dec(l.cantidad) + ' ' + UNIDAD_CORTA[l.unidad] + ' · ' : ''}precio fijo`;
         h += `<div class="medida ${falta ? 'falta' : ''}">
           <div class="m-fila"><span class="m-area">${esc(l.area || 'Sin nombre')}</span><span class="m-sub">${falta ? 'Falta el precio' : dinero(subtotalLinea(l))}</span></div>
           <div class="m-calc">${calc}</div>
@@ -574,19 +618,26 @@
     return `
       <div class="form-medida" id="form-medida">
         <button class="btn-mic-grande" data-accion="mic-medida">🎤 Decir la medida</button>
-        <p class="sub centro">Ejemplo: “cocina 3 punto 20 metros por 120”</p>
-        <label class="et" for="f-area">¿Dónde va?</label>
-        <div class="chips">${AREAS_RAPIDAS.map((a) => `<button class="chip ${f.area === a ? 'sel' : ''}" data-accion="area-rapida" data-a="${a}">${a}</button>`).join('')}</div>
-        <div class="con-mic"><input id="f-area" value="${esc(f.area)}" placeholder="Otro lugar" autocomplete="off">${micBoton('f-area', 'lugar')}</div>
-        <label class="et" for="f-cant">¿Cuántos metros?</label>
-        <input id="f-cant" class="num-grande" inputmode="decimal" value="${f.cantidad ?? ''}" placeholder="0.00" autocomplete="off">
-        <div class="segmento">
-          <button class="${f.unidad === 'ml' ? 'sel' : ''}" data-accion="unidad" data-u="ml">Metros lineales</button>
-          <button class="${f.unidad === 'm2' ? 'sel' : ''}" data-accion="unidad" data-u="m2">Metros cuadrados</button>
+        <p class="sub centro">Ejemplos: “cocina 3 punto 20 metros por 120” · “arreglo de mesón valor 100”</p>
+        <label class="et" for="f-area">¿Qué es o dónde va?</label>
+        <div class="chips">${lugaresRapidos(estado.actual)
+          .map(([a, u]) => `<button class="chip ${f.area === a ? 'sel' : ''}" data-accion="area-rapida" data-a="${esc(a)}" data-u="${u || ''}">${esc(a)}</button>`)
+          .join('')}</div>
+        <div class="con-mic"><input id="f-area" value="${esc(f.area)}" placeholder="Escriba otro" autocomplete="off">${micBoton('f-area', 'lugar')}</div>
+        <label class="et">¿Cómo se cobra?</label>
+        <div class="segmento tres">
+          <button class="${f.unidad === 'ml' ? 'sel' : ''}" data-accion="unidad" data-u="ml">Por metro lineal</button>
+          <button class="${f.unidad === 'm2' ? 'sel' : ''}" data-accion="unidad" data-u="m2">Por metro cuadrado</button>
+          <button class="${f.unidad === 'fijo' ? 'sel' : ''}" data-accion="unidad" data-u="fijo">Precio fijo</button>
         </div>
-        <label class="et" for="f-precio" id="et-precio">${f.esTotal ? 'Valor total ($)' : f.unidad === 'm2' ? 'Precio por metro cuadrado ($)' : 'Precio por metro ($)'}</label>
-        <input id="f-precio" class="num-grande" inputmode="decimal" value="${(f.esTotal ? f.total : f.precio) ?? ''}" placeholder="$" autocomplete="off">
-        <label class="check"><input type="checkbox" id="f-estotal" ${f.esTotal ? 'checked' : ''}><span>Es un valor total (no es por metro)</span></label>
+        ${
+          f.unidad === 'fijo'
+            ? ''
+            : `<label class="et" for="f-cant">¿Cuántos ${f.unidad === 'm2' ? 'metros cuadrados' : 'metros'}?</label>
+               <input id="f-cant" class="num-grande" inputmode="decimal" value="${f.cantidad ?? ''}" placeholder="0.00" autocomplete="off">`
+        }
+        <label class="et" for="f-precio" id="et-precio">${etiquetaPrecio(f)}</label>
+        <input id="f-precio" class="num-grande" inputmode="decimal" value="${(f.unidad === 'fijo' ? f.total : f.precio) ?? ''}" placeholder="$" autocomplete="off">
         <p class="f-resultado" id="f-resultado"></p>
         <div class="dos">
           <button class="btn-grande" data-accion="cancelar-medida">Cancelar</button>
@@ -614,7 +665,8 @@
         <button class="btn-grande" data-accion="ir-paso" data-paso="1">👤 Cliente</button>
         <button class="btn-grande" data-accion="ir-paso" data-paso="2">🪨 Material</button>
         <button class="btn-grande" data-accion="ir-paso" data-paso="3">🛠 Trabajo</button>
-        <button class="btn-grande" data-accion="ir-paso" data-paso="4">📏 Medidas</button>
+        <button class="btn-grande" data-accion="ir-paso" data-paso="4">✅ Qué incluye</button>
+        <button class="btn-grande" data-accion="ir-paso" data-paso="5">📏 Medidas</button>
       </div>
       <details class="mas">
         <summary>Más opciones (fecha, entrega, texto)</summary>
@@ -623,7 +675,6 @@
         <div class="campo"><label>Anticipo al inicio de obra (%)</label><input data-campo-p="anticipo" inputmode="numeric" value="${esc(p.anticipo)}"></div>
         <div class="campo"><label>Título: “Proforma de…”</label><input data-campo-p="titulo" value="${esc(p.titulo)}"></div>
         <div class="campo"><label>Descripción</label><textarea data-campo-p="descripcion" rows="3">${esc(p.descripcion)}</textarea></div>
-        <div class="campo"><label>Incluye</label><input data-campo-p="incluye" value="${esc(p.incluye)}"></div>
       </details>
       <button class="btn-grande ancho principal" data-accion="terminar">✔ Terminar</button>
       <div class="enlaces">
@@ -671,9 +722,9 @@
       <div class="tarjeta"><h2>Firma y logo</h2>
         <p class="sub">Foto de la firma sobre papel blanco. Se guarda solo en este teléfono.</p>
         <div class="imagenes">
-          <div><b>Firma</b>${c.firma ? `<img src="${esc(c.firma)}" alt="Firma">` : '<span class="sub">Sin firma</span>'}
+          <div><b>Firma</b>${firmaActual() ? `<img src="${esc(firmaActual())}" alt="Firma">` : '<span class="sub">Sin firma</span>'}
             <label class="btn-grande">Subir firma<input type="file" accept="image/*" data-imagen="firma" hidden></label>
-            ${c.firma ? '<button class="btn-sec peligro" data-accion="quitar-imagen" data-k="firma">Quitar</button>' : ''}</div>
+            ${firmaActual() ? '<button class="btn-sec peligro" data-accion="quitar-imagen" data-k="firma">Quitar</button>' : '<button class="btn-sec" data-accion="firma-original">Usar la firma original</button>'}</div>
           <div><b>Logo</b>${c.logo ? `<img src="${esc(c.logo)}" alt="Logo">` : '<span class="sub">Óvalo azul con el nombre</span>'}
             <label class="btn-grande">Subir logo<input type="file" accept="image/*" data-imagen="logo" hidden></label>
             ${c.logo ? '<button class="btn-sec peligro" data-accion="quitar-imagen" data-k="logo">Quitar</button>' : ''}</div>
@@ -807,54 +858,100 @@
 
   // ------------------------------------------------------------------------ formulario de medida
 
+  /* estado.form.unidad: 'ml' | 'm2' | 'fijo'. "Precio fijo" = un valor sin metros
+     (arreglos, instalación…). Si la línea traía metros, se conservan aunque no se muestren. */
+  function etiquetaPrecio(f) {
+    return f.unidad === 'fijo' ? 'Valor ($)' : f.unidad === 'm2' ? 'Precio por metro cuadrado ($)' : 'Precio por metro ($)';
+  }
   function leerForm() {
     const f = estado.form;
     if (!f || !$('#form-medida')) return;
     f.area = $('#f-area').value.trim();
-    f.cantidad = num($('#f-cant').value);
-    f.esTotal = $('#f-estotal').checked;
-    if (f.esTotal) f.total = num($('#f-precio').value);
+    if ($('#f-cant')) f.cantidad = num($('#f-cant').value);
+    if (f.unidad === 'fijo') f.total = num($('#f-precio').value);
     else f.precio = num($('#f-precio').value);
   }
   function actualizarResultadoForm() {
     const el = $('#f-resultado');
     if (!el || !estado.form) return;
     const f = estado.form;
-    $('#et-precio').textContent = f.esTotal ? 'Valor total ($)' : f.unidad === 'm2' ? 'Precio por metro cuadrado ($)' : 'Precio por metro ($)';
-    if (f.esTotal) el.textContent = f.total ? `Valor: ${dinero(f.total)}` : '';
+    $('#et-precio').textContent = etiquetaPrecio(f);
+    if (f.unidad === 'fijo') el.textContent = f.total ? `Valor: ${dinero(f.total)}` : '';
     else el.textContent = f.cantidad && f.precio ? `${dec(f.cantidad)} × ${dinero(f.precio)} = ${dinero(r2(f.cantidad * f.precio))}` : '';
   }
   function abrirForm(gi, li) {
     const p = estado.actual;
     if (li === null) {
-      const unidad = (TRABAJOS[p.trabajo] || {}).unidad || 'ml';
-      estado.form = { g: gi, l: null, area: '', cantidad: null, unidad, precio: precioSugerido(p, gi, unidad), total: null, esTotal: false };
+      const ks = trabajosDe(p);
+      const unidad = ks.length === 1 ? (TRABAJOS[ks[0]] || { unidad: 'fijo' }).unidad : 'ml';
+      estado.form = { g: gi, l: null, area: '', cantidad: null, unidad, precio: precioSugerido(p, gi, unidad), total: null };
     } else {
       const l = p.grupos[gi].lineas[li];
-      const esTotal = l.precio === null || l.precio === undefined;
-      estado.form = { g: gi, l: li, area: l.area, cantidad: l.cantidad, unidad: l.unidad, precio: esTotal ? precioSugerido(p, gi, l.unidad) : l.precio, total: esTotal ? l.subtotal || null : null, esTotal: esTotal && !!l.subtotal };
+      const fijo = l.precio === null || l.precio === undefined;
+      const unidad = fijo ? 'fijo' : l.unidad === 'm2' ? 'm2' : 'ml';
+      estado.form = { g: gi, l: li, area: l.area, cantidad: l.cantidad, unidadOriginal: l.unidad, unidad, precio: fijo ? null : l.precio, total: fijo ? l.subtotal || null : null };
     }
     render(true);
     const fm = $('#form-medida');
     if (fm) fm.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  function cambiarUnidadForm(u) {
+    const f = estado.form;
+    if (f.unidad === u) return;
+    f.unidad = u;
+    if (u !== 'fijo' && !f.precio) f.precio = precioSugerido(estado.actual, f.g, u);
+  }
+
+  // Agrega lo escrito en "¿Lleva otro trabajo…?" y lo recuerda como botón para la próxima vez.
+  function agregarTrabajoPropio() {
+    const inp = $('#f-otro-trabajo');
+    const t = inp ? capitalizar(inp.value.trim().replace(/\.$/, '')) : '';
+    if (!t) return false;
+    const p = estado.actual;
+    const ks = trabajosDe(p).slice();
+    if (!ks.includes(t)) ks.push(t);
+    p.trabajos = ks;
+    delete p.trabajo;
+    p.textoManual = false;
+    config.trabajosPropios = [t, ...(config.trabajosPropios || []).filter((x) => x !== t)].slice(0, 8);
+    escribir(CLAVE_CONFIG, config);
+    actualizarTextos(p);
+    guardarActual();
+    render(true);
+    return true;
+  }
+
+  // Agrega lo escrito en "¿Incluye algo más?" y lo recuerda para la próxima vez.
+  function agregarIncluyePropio() {
+    const inp = $('#f-otro-incluye');
+    const t = inp ? inp.value.trim().replace(/\.$/, '').toLowerCase() : '';
+    if (!t) return false;
+    const p = estado.actual;
+    const lista = incluyeDe(p).slice();
+    if (!lista.includes(t)) lista.push(t);
+    ponerIncluye(p, lista);
+    if (!INCLUYE_OPCIONES.includes(t)) config.incluyePropios = [t, ...(config.incluyePropios || []).filter((x) => x !== t)].slice(0, 8);
+    escribir(CLAVE_CONFIG, config);
+    guardarActual();
+    render(true);
+    return true;
+  }
+
   function guardarForm() {
     leerForm();
     const f = estado.form;
-    if (!f.area) return aviso('Falta decir dónde va (cocina, baño…).'), false;
-    if (f.esTotal) {
-      if (!f.total) return aviso('Falta el valor total.'), false;
+    if (!f.area) return aviso('Falta decir qué es o dónde va (cocina, baño…).'), false;
+    const fijo = f.unidad === 'fijo';
+    if (fijo) {
+      if (!f.total) return aviso('Falta el valor.'), false;
     } else {
       if (!f.cantidad) return aviso('Faltan los metros.'), false;
       if (!f.precio) return aviso('Falta el precio por metro.'), false;
     }
-    const l = {
-      area: capitalizar(f.area),
-      cantidad: f.cantidad,
-      unidad: f.unidad,
-      precio: f.esTotal ? null : f.precio,
-      subtotal: f.esTotal ? f.total : r2(f.cantidad * f.precio),
-    };
+    const l = fijo
+      ? // precio fijo: si la línea venía con metros (p. ej. "1.80 ml = 300"), se conservan
+        { area: capitalizar(f.area), cantidad: f.unidadOriginal && f.unidadOriginal !== 'fijo' ? f.cantidad : null, unidad: f.unidadOriginal && f.unidadOriginal !== 'fijo' && f.cantidad ? f.unidadOriginal : 'fijo', precio: null, subtotal: f.total }
+      : { area: capitalizar(f.area), cantidad: f.cantidad, unidad: f.unidad, precio: f.precio, subtotal: r2(f.cantidad * f.precio) };
     const g = estado.actual.grupos[f.g];
     if (f.l === null) g.lineas.push(l);
     else g.lineas[f.l] = l;
@@ -883,15 +980,20 @@
       p.cliente = c ? P.nombrePropio(c) : '';
     }
     if (n === 2 && !p.material) return aviso('Toque un material.');
-    if (n === 3 && !p.trabajo) return aviso('Toque el tipo de trabajo.');
-    if (n === 4) {
+    if (n === 3) {
+      agregarTrabajoPropio(); // si escribió algo y no tocó "Agregar", se agrega igual
+      // Las proformas dictadas ya traen su descripción aunque no tengan trabajos marcados.
+      if (!trabajosDe(p).length && !(p.textoManual && p.descripcion)) return aviso('Toque al menos un trabajo, o escriba otro.');
+    }
+    if (n === 4) agregarIncluyePropio();
+    if (n === PASO_MEDIDAS) {
       if (estado.form && !guardarForm()) return;
       const lineas = p.grupos.flatMap((g) => g.lineas);
       if (!lineas.length) return aviso('Agregue al menos una medida.');
       const sinPrecio = p.grupos.flatMap((g) => g.lineas.filter(faltaPrecio).map((l) => l.area));
       if (sinPrecio.length) return aviso(`Falta el precio de: ${sinPrecio.join(', ')}.`);
     }
-    if (estado.desdeRevisar || n === 4) {
+    if (estado.desdeRevisar || n === PASO_MEDIDAS) {
       estado.desdeRevisar = false;
       guardarActual(true);
       p.paso = 5;
@@ -927,7 +1029,7 @@
       estado.vista = 'revisar';
     } else {
       estado.vista = 'paso';
-      estado.paso = Math.min(4, Math.max(1, p.paso || 1));
+      estado.paso = Math.min(PASOS, Math.max(1, p.paso || 1));
     }
     render();
   }
@@ -1014,21 +1116,46 @@
         actualizarTextos(p);
         guardarActual();
         render(true);
-        setTimeout(siguiente, 250);
-        break;
-      case 'trabajo':
-        p.trabajo = b.dataset.t;
-        if (p.trabajo === 'otro') {
-          if (!p.textoManual) p.descripcion = '';
-          actualizarTextos(p);
-          render(true);
-          $('#f-descripcion').focus();
-          break;
+        {
+          const fc = $('.color-campo');
+          if (fc) fc.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
+        break;
+      case 'color':
+        p.color = p.color === b.dataset.c ? '' : b.dataset.c;
         actualizarTextos(p);
         guardarActual();
         render(true);
-        setTimeout(siguiente, 250);
+        break;
+      case 'incluye': {
+        const lista = incluyeDe(p).slice();
+        const i = lista.indexOf(b.dataset.i);
+        if (i >= 0) lista.splice(i, 1);
+        else lista.push(b.dataset.i);
+        ponerIncluye(p, lista);
+        guardarActual();
+        render(true);
+        break;
+      }
+      case 'agregar-incluye':
+        if (!agregarIncluyePropio()) aviso('Escriba o diga qué incluye primero.');
+        break;
+      case 'trabajo': {
+        // Marcar / desmarcar (se pueden elegir varios).
+        const ks = trabajosDe(p).slice();
+        const i = ks.indexOf(b.dataset.t);
+        if (i >= 0) ks.splice(i, 1);
+        else ks.push(b.dataset.t);
+        p.trabajos = ks;
+        delete p.trabajo;
+        p.textoManual = false; // eligió con los botones: se vuelve a armar el texto
+        actualizarTextos(p);
+        guardarActual();
+        render(true);
+        break;
+      }
+      case 'agregar-trabajo':
+        if (!agregarTrabajoPropio()) aviso('Escriba o diga el trabajo primero.');
         break;
       case 'nueva-medida':
         abrirForm(gi, null);
@@ -1048,11 +1175,12 @@
       case 'area-rapida':
         leerForm();
         estado.form.area = b.dataset.a;
+        if (b.dataset.u) cambiarUnidadForm(b.dataset.u);
         render(true);
         break;
       case 'unidad':
         leerForm();
-        estado.form.unidad = b.dataset.u;
+        cambiarUnidadForm(b.dataset.u);
         render(true);
         break;
       case 'mic-medida':
@@ -1064,13 +1192,13 @@
           if (l) {
             if (l.area && l.area !== 'Área') f.area = l.area;
             f.cantidad = l.cantidad;
-            f.unidad = l.unidad;
             if (l.precio !== null) {
+              f.unidad = l.unidad;
               f.precio = l.precio;
-              f.esTotal = false;
             } else {
+              f.unidadOriginal = l.unidad;
+              f.unidad = 'fijo';
               f.total = l.subtotal;
-              f.esTotal = true;
             }
           } else if (!/\d/.test(t)) {
             f.area = capitalizar(t);
@@ -1171,12 +1299,20 @@
         break;
       case 'quitar-imagen':
         config[b.dataset.k] = '';
+        if (b.dataset.k === 'firma') config.sinFirma = true;
         escribir(CLAVE_CONFIG, config);
         prepararImagenes();
         render(true);
         break;
       case 'exportar':
         exportar();
+        break;
+      case 'firma-original':
+        config.firma = '';
+        config.sinFirma = false;
+        escribir(CLAVE_CONFIG, config);
+        prepararImagenes();
+        render(true);
         break;
     }
   });
@@ -1197,7 +1333,7 @@
       p.dictado = el.value;
       return;
     }
-    if (['f-area', 'f-cant', 'f-precio', 'f-estotal'].includes(el.id)) {
+    if (['f-area', 'f-cant', 'f-precio'].includes(el.id)) {
       leerForm();
       actualizarResultadoForm();
       return;
@@ -1211,8 +1347,9 @@
         p.tipo = 'Otro';
         actualizarTextos(p);
       }
+      if (k === 'color') actualizarTextos(p);
       if ((k === 'titulo' || k === 'descripcion') && estado.vista === 'revisar') p.textoManual = true;
-      if (estado.vista === 'revisar') pintarHoja();
+      if (estado.vista === 'revisar') pintarPronto();
       guardarPronto();
       return;
     }
@@ -1224,13 +1361,7 @@
 
   app.addEventListener('change', (e) => {
     const el = e.target;
-    if (el.id === 'f-estotal') {
-      leerForm();
-      const f = estado.form;
-      $('#f-precio').value = (f.esTotal ? f.total : f.precio) ?? '';
-      leerForm();
-      actualizarResultadoForm();
-    } else if (el.name === 'modo' && estado.actual) {
+    if (el.name === 'modo' && estado.actual) {
       estado.actual.modo = el.value;
       guardarActual();
       render(true);
@@ -1257,7 +1388,7 @@
       textoManual: true,
       tipo: r.tipo,
       material: MATERIALES.includes(r.tipo) ? r.tipo : r.tipo === 'Otro' ? '' : r.tipo,
-      trabajo: 'otro',
+      trabajos: [],
       cliente: r.cliente,
       atencion: r.atencion,
       descripcion: r.descripcion,

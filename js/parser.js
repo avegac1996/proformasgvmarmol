@@ -228,11 +228,29 @@
 
   const NUM = '(\\d+(?:\\.\\d+)?)';
   // A: cantidad [unidad] x precio [= subtotal]   B: cantidad unidad = subtotal (precio global)
+  // C: renglón "= valor" (precio fijo sin metros; se genera en prepararValoresFijos)
   const MEDIDA_RE = new RegExp(
     `${NUM}\\s*(ml|m2)?\\s*x\\s*\\$?\\s*${NUM}\\s*\\$?(?:\\s*=\\s*\\$?\\s*${NUM}\\s*\\$?)?` +
-      `|${NUM}\\s*(ml|m2)\\s*=\\s*\\$?\\s*${NUM}\\s*\\$?`,
-    'gi'
+      `|${NUM}\\s*(ml|m2)\\s*=\\s*\\$?\\s*${NUM}\\s*\\$?` +
+      `|^[ \\t]*=[ \\t]*\\$?[ \\t]*${NUM}[ \\t]*\\$?[ \\t]*$`,
+    'gim'
   );
+
+  /* Valores fijos (sin metros), como en:
+       Instalación pared:        Arreglo mesón: 100      arreglo de mesón valor 100
+       300 dólares
+     Se reescriben como un renglón "= valor" para que MEDIDA_RE los tome. */
+  function prepararValoresFijos(s) {
+    // "lugar: 100" en la misma línea (el lugar no tiene números y no es "total")
+    s = s.replace(/^([^\d\n]*[a-záéíóúñ][^\d\n]*?)[ \t]*[:=][ \t]*\$?[ \t]*(\d+(?:\.\d+)?)[ \t]*\$?[ \t]*$/gim, (m, a, n) =>
+      /^\s*total\b/i.test(a) ? m : `${a}\n= ${n}`
+    );
+    // dictado: "… valor 100" / "… precio fijo 100"
+    s = s.replace(/[ \t]*\b(?:valor|precio\s+fijo)\b(?:\s+(?:de|total))?[ \t]*:?[ \t]*\$?[ \t]*(\d+(?:\.\d+)?)(?![\d.]*\s*(?:x|ml|m2)\b)/gi, '\n= $1');
+    // renglón que es solo un número
+    s = s.replace(/^[ \t]*\$?[ \t]*(\d+(?:\.\d+)?)[ \t]*\$?[ \t]*$/gm, '= $1');
+    return s;
+  }
   const TOTAL_RE = /\btotal\b\s*:?\s*=?\s*\$?\s*(\d+(?:\.\d+)?)\s*\$?/gi;
   const OPCION_RE = /\bopci[oó]n\b(?:\s+(?:\d+|uno|dos|tres|cuatro))?\s*:?/gi;
   const ENTREGA_RE = /\btiempo\s+(?:aproximado\s+)?de\s+entrega\b\s*:?\s*(?:de\s+)?([^\n]*?)(?=\s*(?:\n|\bforma\s+de\s+pago\b|$))/i;
@@ -294,12 +312,16 @@
       s = s.replace(mp[0], '\n');
     }
 
+    s = prepararValoresFijos(s);
+
     // Medidas.
     const medidas = [];
     MEDIDA_RE.lastIndex = 0;
     let m;
     while ((m = MEDIDA_RE.exec(s))) {
-      if (m[1] !== undefined) {
+      if (m[8] !== undefined) {
+        medidas.push({ index: m.index, end: m.index + m[0].length, cantidad: null, unidad: 'fijo', precio: null, dicho: Number(m[8]) });
+      } else if (m[1] !== undefined) {
         medidas.push({
           index: m.index,
           end: m.index + m[0].length,
@@ -389,12 +411,22 @@
       if (!partes.length && ultimoBloque.texto) partes.push(ultimoBloque);
     }
     for (const p of partes) {
-      const valor = p.texto.split('\n').map(limpiarLinea).filter(Boolean).join(' ');
+      // Renglones que empiezan con mayúscula son frases aparte ("…brillante. Colocación de…").
+      const valor = p.texto
+        .split('\n')
+        .map(limpiarLinea)
+        .filter(Boolean)
+        .reduce((acc, l) => (!acc ? l : /[.;:]$/.test(acc) || !/^[A-ZÁÉÍÓÚÑ]/.test(l) ? acc + ' ' + l : acc + '. ' + l), '');
       if (!valor) continue;
       if (p.clave === 'titulo') r.titulo = valor.toLowerCase();
       else if (p.clave === 'atencion') r.atencion = formatearAtencion(valor);
       else if (p.clave === 'cliente') r.cliente = nombrePropio(valor);
       else r.descripcion = capitalizar(valor);
+    }
+    // "Cliente Ing. Rolando Vallejo" sin "atención": es una persona, va en Atención.
+    if (!r.atencion && r.cliente && TRATAMIENTOS.some(([re]) => re.test(r.cliente))) {
+      r.atencion = formatearAtencion(r.cliente);
+      r.cliente = '';
     }
 
     // Medidas y tramos intermedios.
@@ -412,6 +444,7 @@
       }
       if (!grupoActual) nuevoGrupo('');
       const subtotal = med.precio !== null ? redondear(med.cantidad * med.precio) : med.dicho;
+      if (med.unidad === 'fijo') area = area.replace(/\s+(?:valor|precio(?:\s+fijo)?)$/i, '');
       const linea = { area: capitalizar(area || 'Área'), cantidad: med.cantidad, unidad: med.unidad, precio: med.precio, subtotal };
       if (med.precio !== null && med.dicho !== null && Math.abs(med.dicho - subtotal) > 0.009) {
         r.advertencias.push(

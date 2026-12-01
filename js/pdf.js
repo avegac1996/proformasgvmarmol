@@ -125,6 +125,10 @@
         if (i < 0) i = imagenes.push(img) - 1;
         ops.push(`q ${n(w)} 0 0 ${n(h)} ${n(x)} ${n(Y(y + h))} cm /Im${i} Do Q`);
       },
+      // Para la vista previa en pantalla (js/vista.js dibuja estas mismas instrucciones).
+      datos() {
+        return { paginas, imagenes };
+      },
       salida() {
         const objetos = [];
         const agregar = (s) => objetos.push(s) ; // devuelve número de objeto
@@ -171,7 +175,13 @@
   const r2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
   const dinero = (v) => '$ ' + (v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dec = (v) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const UNI = { ml: 'ml', m2: 'm²', u: 'u' };
+  const UNI = { ml: 'ml', m2: 'm²', u: 'u', fijo: '' };
+
+  // Tonos de apoyo (derivados del azul y los grises de la proforma original).
+  const TINTE = [0.925, 0.945, 0.972]; // azul muy claro: recuadros
+  const CEBRA = [0.965, 0.965, 0.965]; // filas alternas
+  const TEXTO = [0.12, 0.12, 0.12];
+  const SUAVE = [0.38, 0.38, 0.38];
 
   function fechaLarga(iso) {
     const [a, m, d] = String(iso).split('-').map(Number);
@@ -181,183 +191,211 @@
     if (l.precio !== null && l.precio !== undefined && l.cantidad !== null && l.cantidad !== undefined) return r2(l.cantidad * l.precio);
     return l.subtotal || 0;
   }
+  const tienePrecio = (l) => l.precio !== null && l.precio !== undefined;
 
-  function generar(p, cfg, imgs = {}) {
+  /* Arma la proforma y devuelve el documento (con .salida() para los bytes y .datos() para la vista previa).
+     Diseño: franja azul, logo + "PROFORMA N.º", datos de la empresa, recuadro del cliente,
+     descripción, tabla con encabezado azul y filas alternas, total destacado, condiciones, firma y pie. */
+  function construir(p, cfg, imgs = {}) {
     const d = crearDocumento();
-    const L = 54;
-    const R = 558;
-    const ANCHO = R - L;
-    let y;
+    const L = 50;
+    const R = 562;
+    const W = R - L;
+    const numero = p.numero ? String(p.numero).padStart(4, '0') : '----';
+    const servicios = String(cfg.servicios || '').split(',').map((s) => s.trim()).filter(Boolean);
 
-    // Encabezado
+    function pie() {
+      d.linea(L, 750, R, 750, { color: AZUL, grosor: 0.8 });
+      const t = [cfg.empresa, cfg.direccion, cfg.telefonos ? 'Telf. ' + cfg.telefonos : '', cfg.email].filter(Boolean).join('   •   ');
+      d.texto(306, 764, t, { size: 8, color: SUAVE, alinear: 'centro' });
+    }
+    function nuevaPagina() {
+      pie();
+      d.pagina();
+      d.rect(0, 0, 612, 6, { relleno: AZUL });
+      d.texto(L, 36, `Proforma N.º ${numero}  (continuación)`, { size: 10, bold: true, color: AZUL });
+      return 56;
+    }
+
+    // ---- encabezado
+    d.rect(0, 0, 612, 6, { relleno: AZUL });
     if (imgs.logo) {
-      const esc = Math.min(160 / imgs.logo.w, 80 / imgs.logo.h);
-      d.imagen(imgs.logo, L, 34, imgs.logo.w * esc, imgs.logo.h * esc);
+      const e = Math.min(150 / imgs.logo.w, 78 / imgs.logo.h);
+      d.imagen(imgs.logo, L, 26, imgs.logo.w * e, imgs.logo.h * e);
     } else {
       const partes = String(cfg.empresa || 'GV MÁRMOL').split(' ');
-      d.elipse(L + 78 + 3, 76 + 4, 74, 38, { relleno: [0.78, 0.8, 0.82] });
-      d.elipse(L + 78, 76, 74, 38, { relleno: AZUL });
-      d.texto(L + 78, 74, partes[0], { size: 24, bold: true, color: BLANCO, alinear: 'centro' });
-      d.texto(L + 78, 95, partes.slice(1).join(' '), { size: 14, bold: true, color: BLANCO, alinear: 'centro' });
+      d.elipse(L + 70 + 3, 64 + 4, 68, 35, { relleno: [0.8, 0.82, 0.85] });
+      d.elipse(L + 70, 64, 68, 35, { relleno: AZUL });
+      d.texto(L + 70, 63, partes[0], { size: 23, bold: true, color: BLANCO, alinear: 'centro' });
+      d.texto(L + 70, 82, partes.slice(1).join(' '), { size: 13, bold: true, color: BLANCO, alinear: 'centro' });
     }
-    const servicios = String(cfg.servicios || '').split(',').map((s) => s.trim()).filter(Boolean);
-    servicios.forEach((s, i) => {
-      d.texto(430, 52 + i * 16, '•', { size: 11, color: AZUL });
-      d.texto(442, 52 + i * 16, s, { size: 11 });
-    });
+    d.texto(R, 52, 'PROFORMA', { size: 26, bold: true, color: AZUL, alinear: 'derecha' });
+    d.texto(R, 72, 'N.º ' + numero, { size: 12.5, bold: true, color: TEXTO, alinear: 'derecha' });
+    d.texto(R, 88, fechaLarga(p.fecha), { size: 10, color: SUAVE, alinear: 'derecha' });
 
-    y = 140;
-    let w = d.texto(L, y, 'Dir. : ', { size: 10, bold: true });
-    d.texto(L + w, y, cfg.direccion, { size: 10 });
-    w = d.texto(330, y, 'E-mail: ', { size: 10, bold: true });
-    const we = d.texto(330 + w, y, cfg.email, { size: 10, color: AZUL_CLARO });
-    d.linea(330 + w, y + 1.5, 330 + w + we, y + 1.5, { color: AZUL_CLARO, grosor: 0.6 });
+    let y = 114;
+    d.linea(L, y, R, y, { color: AZUL, grosor: 1.6 });
     y += 15;
-    w = d.texto(L, y, 'Telf. : ', { size: 10, bold: true });
-    d.texto(L + w, y, cfg.telefonos, { size: 10 });
-    w = d.texto(330, y, 'RUC: ', { size: 10, bold: true });
-    d.texto(330 + w, y, cfg.ruc, { size: 10 });
-    y += 9;
-    d.linea(L, y, R, y, { color: AZUL, grosor: 1.2 });
+    d.texto(L, y, servicios.join('   •   '), { size: 9.5, bold: true, color: AZUL });
+    d.texto(R, y, 'RUC: ' + (cfg.ruc || ''), { size: 9.5, bold: true, color: TEXTO, alinear: 'derecha' });
+    y += 13;
+    let w = d.texto(L, y, 'Dir.: ', { size: 9, bold: true, color: SUAVE });
+    w += d.texto(L + w, y, (cfg.direccion || '') + '      ', { size: 9, color: SUAVE });
+    w += d.texto(L + w, y, 'Telf.: ', { size: 9, bold: true, color: SUAVE });
+    d.texto(L + w, y, cfg.telefonos || '', { size: 9, color: SUAVE });
+    const we = anchoTexto(cfg.email || '', 9);
+    d.texto(R, y, cfg.email || '', { size: 9, color: AZUL_CLARO, alinear: 'derecha' });
+    d.linea(R - we, y + 1.5, R, y + 1.5, { color: AZUL_CLARO, grosor: 0.5 });
 
-    // Título
-    y += 26;
-    for (const l of partirLineas('PROFORMA DE ' + String(p.titulo || '').toUpperCase(), ANCHO, 13, true)) {
-      d.texto(306, y, l, { size: 13, bold: true, alinear: 'centro' });
-      y += 16;
+    // ---- título
+    y += 30;
+    for (const t of partirLineas(String(p.titulo || '').toUpperCase(), W, 14, true)) {
+      d.texto(306, y, t, { size: 14, bold: true, color: TEXTO, alinear: 'centro' });
+      y += 17;
     }
 
-    // Datos
-    y += 6;
-    d.texto(R, y, 'Proforma N.º ' + (p.numero ? String(p.numero).padStart(4, '0') : '----'), { size: 10, bold: true, alinear: 'derecha' });
-    const dato = (et, val) => {
-      const ww = d.texto(L, y, et + ' ', { size: 10.5, bold: true });
-      d.texto(L + ww, y, val, { size: 10.5 });
-      y += 15;
-    };
-    if (p.cliente) dato('Cliente:', p.cliente);
-    dato('Atención:', p.atencion || '');
-    dato('Fecha:', fechaLarga(p.fecha));
+    // ---- recuadro del cliente
+    y += 2;
+    const altoCaja = p.cliente ? 54 : 42;
+    d.rect(L, y, W, altoCaja, { relleno: TINTE });
+    d.rect(L, y, 3.5, altoCaja, { relleno: AZUL });
+    d.texto(L + 14, y + 15, 'ATENCIÓN', { size: 7.5, bold: true, color: AZUL });
+    d.texto(L + 14, y + 31, p.atencion || '', { size: 12, bold: true, color: TEXTO });
+    if (p.cliente) d.texto(L + 14, y + 46, p.cliente, { size: 10, color: SUAVE });
+    const xd = L + 330;
+    d.texto(xd, y + 15, 'TIEMPO DE ENTREGA', { size: 7.5, bold: true, color: AZUL });
+    d.texto(xd, y + 31, p.tiempoEntrega || cfg.entrega || '', { size: 11, bold: true, color: TEXTO });
+    y += altoCaja + 24;
 
-    // Descripción
+    // ---- descripción
     const desc = String(p.descripcion || '').trim().replace(/\.?$/, p.descripcion ? '.' : '');
-    const incluye = p.incluye && !/incluye/i.test(desc) ? ` Incluye: ${p.incluye}.` : '';
-    if (desc || incluye) {
-      y += 6;
-      d.texto(L, y, 'Descripción:', { size: 10.5, bold: true });
-      y += 14;
-      for (const l of partirLineas(desc + incluye, ANCHO, 10.5)) {
-        d.texto(L, y, l, { size: 10.5 });
-        y += 13.5;
+    if (desc) {
+      d.texto(L, y, 'DESCRIPCIÓN DEL TRABAJO', { size: 8.5, bold: true, color: AZUL });
+      y += 15;
+      for (const t of partirLineas(desc, W, 10.5)) {
+        d.texto(L, y, t, { size: 10.5, color: TEXTO });
+        y += 14.5;
       }
+      y += 8;
     }
 
-    // Tabla
+    // ---- tabla
     const opciones = p.grupos.length > 1 && p.modo === 'opciones';
-    const unidades = new Set(p.grupos.flatMap((g) => g.lineas.map((l) => l.unidad)));
-    const colPrecio = unidades.size === 1 && unidades.has('m2') ? 'Valor por m²' : unidades.size === 1 && unidades.has('ml') ? 'Valor por ml' : 'Valor unitario';
-    const X = [L, L + 214, L + 306, L + 404, R];
-    const pad = 5;
-    y += 8;
+    const unidades = new Set(p.grupos.flatMap((g) => g.lineas.filter(tienePrecio).map((l) => l.unidad)));
+    const colPrecio = unidades.size === 1 && unidades.has('m2') ? 'VALOR POR M²' : unidades.size === 1 && unidades.has('ml') ? 'VALOR POR ML' : 'P. UNITARIO';
+    const X = [L, L + 258, L + 336, L + 432, R];
+    const pad = 8;
 
     function encabezadoTabla() {
-      d.rect(L, y, ANCHO, 19, { relleno: GRIS_CLARO, borde: GRIS });
-      for (let i = 1; i < 4; i++) d.linea(X[i], y, X[i], y + 19, { color: GRIS });
-      d.texto(L + pad, y + 13, 'Área', { size: 10, bold: true });
-      d.texto(X[2] - pad, y + 13, 'Cantidad', { size: 10, bold: true, alinear: 'derecha' });
-      d.texto(X[3] - pad, y + 13, colPrecio, { size: 10, bold: true, alinear: 'derecha' });
-      d.texto(X[4] - pad, y + 13, 'Subtotal', { size: 10, bold: true, alinear: 'derecha' });
-      y += 19;
+      d.rect(L, y, W, 22, { relleno: AZUL });
+      const o = { size: 8.5, bold: true, color: BLANCO };
+      d.texto(L + pad, y + 14.5, 'DETALLE', o);
+      d.texto(X[2] - pad, y + 14.5, 'CANTIDAD', Object.assign({ alinear: 'derecha' }, o));
+      d.texto(X[3] - pad, y + 14.5, colPrecio, Object.assign({ alinear: 'derecha' }, o));
+      d.texto(X[4] - pad, y + 14.5, 'SUBTOTAL', Object.assign({ alinear: 'derecha' }, o));
+      y += 22;
     }
     function espacio(h) {
-      if (y + h > 742) {
-        d.pagina();
-        y = 54;
+      if (y + h > 735) {
+        y = nuevaPagina();
         encabezadoTabla();
       }
     }
     encabezadoTabla();
 
     const totales = p.grupos.map((g) => r2(g.lineas.reduce((a, l) => a + subtotal(l), 0)));
+    let fila = 0;
     p.grupos.forEach((g, gi) => {
       if (p.grupos.length > 1 || g.nombre) {
-        espacio(18);
-        const et = opciones ? `Opción ${gi + 1}${g.nombre ? ': ' + g.nombre : ''}` : g.nombre || `Material ${gi + 1}`;
-        d.rect(L, y, ANCHO, 18, { relleno: GRIS_FONDO, borde: GRIS });
-        d.texto(L + pad, y + 12.5, et, { size: 10, bold: true, color: AZUL });
-        y += 18;
+        espacio(22);
+        const et = opciones ? `Opción ${gi + 1}${g.nombre ? ':  ' + g.nombre : ''}` : g.nombre || `Material ${gi + 1}`;
+        d.rect(L, y, W, 22, { relleno: TINTE });
+        d.texto(L + pad, y + 14.5, et, { size: 10, bold: true, color: AZUL });
+        y += 22;
+        fila = 0;
       }
       g.lineas.forEach((l) => {
         if (!l.area && (l.cantidad === null || l.cantidad === undefined) && !subtotal(l)) return;
         const lineasArea = partirLineas(l.area || '', X[1] - X[0] - 2 * pad, 10);
-        const h = Math.max(18, lineasArea.length * 12 + 6);
+        const h = Math.max(22, lineasArea.length * 12.5 + 9.5);
         espacio(h);
-        d.rect(L, y, ANCHO, h, { borde: GRIS });
-        for (let i = 1; i < 4; i++) d.linea(X[i], y, X[i], y + h, { color: GRIS });
-        lineasArea.forEach((t, i) => d.texto(L + pad, y + 12.5 + i * 12, t, { size: 10 }));
-        if (l.cantidad !== null && l.cantidad !== undefined) d.texto(X[2] - pad, y + 12.5, `${dec(l.cantidad)} ${UNI[l.unidad] || ''}`, { size: 10, alinear: 'derecha' });
-        d.texto(X[3] - pad, y + 12.5, l.precio !== null && l.precio !== undefined ? dinero(l.precio) : '—', { size: 10, alinear: 'derecha' });
-        d.texto(X[4] - pad, y + 12.5, dinero(subtotal(l)), { size: 10, alinear: 'derecha' });
+        if (fila % 2 === 1) d.rect(L, y, W, h, { relleno: CEBRA });
+        d.linea(L, y + h, R, y + h, { color: GRIS_CLARO, grosor: 0.7 });
+        lineasArea.forEach((t, i) => d.texto(L + pad, y + 14.5 + i * 12.5, t, { size: 10, color: TEXTO }));
+        const cant = l.cantidad !== null && l.cantidad !== undefined ? `${dec(l.cantidad)} ${UNI[l.unidad] || ''}`.trim() : 'Global';
+        d.texto(X[2] - pad, y + 14.5, cant, { size: 10, color: TEXTO, alinear: 'derecha' });
+        d.texto(X[3] - pad, y + 14.5, tienePrecio(l) ? dinero(l.precio) : '—', { size: 10, color: TEXTO, alinear: 'derecha' });
+        d.texto(X[4] - pad, y + 14.5, dinero(subtotal(l)), { size: 10, bold: true, color: TEXTO, alinear: 'derecha' });
         y += h;
+        fila++;
       });
       if (opciones) {
-        espacio(18);
-        d.rect(L, y, ANCHO, 18, { borde: GRIS });
-        d.linea(X[3], y, X[3], y + 18, { color: GRIS });
-        d.texto(X[3] - pad, y + 12.5, `Total opción ${gi + 1}`, { size: 10, bold: true, alinear: 'derecha' });
-        d.texto(X[4] - pad, y + 12.5, dinero(totales[gi]), { size: 10, bold: true, alinear: 'derecha' });
-        y += 18;
+        espacio(24);
+        d.linea(X[2], y, R, y, { color: AZUL, grosor: 0.9 });
+        d.texto(X[3] - pad, y + 16, `Total opción ${gi + 1}`, { size: 10, bold: true, color: AZUL, alinear: 'derecha' });
+        d.texto(X[4] - pad, y + 16, dinero(totales[gi]), { size: 11, bold: true, color: TEXTO, alinear: 'derecha' });
+        y += 26;
       }
     });
     if (!opciones) {
-      espacio(21);
-      d.rect(L, y, ANCHO, 21, { relleno: GRIS_CLARO, borde: GRIS });
-      d.linea(X[3], y, X[3], y + 21, { color: GRIS });
-      d.texto(X[3] - pad, y + 14.5, 'TOTAL', { size: 11.5, bold: true, alinear: 'derecha' });
-      d.texto(X[4] - pad, y + 14.5, dinero(r2(totales.reduce((a, b) => a + b, 0))), { size: 11.5, bold: true, alinear: 'derecha' });
-      y += 21;
-    }
-    if (opciones) {
-      y += 13;
-      d.texto(L, y, 'Los valores corresponden a opciones alternativas; el cliente elige una.', { size: 9.5 });
+      espacio(40);
+      y += 10;
+      d.rect(R - 220, y, 220, 30, { relleno: AZUL });
+      d.texto(R - 208, y + 19.5, 'TOTAL', { size: 11, bold: true, color: BLANCO });
+      d.texto(R - 10, y + 20, dinero(r2(totales.reduce((a, b) => a + b, 0))), { size: 14, bold: true, color: BLANCO, alinear: 'derecha' });
+      y += 30;
+    } else {
+      y += 4;
+      d.texto(L, y + 8, 'Los valores corresponden a opciones alternativas; el cliente elige una.', { size: 9, color: SUAVE });
+      y += 10;
     }
 
-    // Nota
-    y += 20;
-    const nota = `${cfg.nota} Tiempo aproximado de entrega: ${p.tiempoEntrega || cfg.entrega}.`;
-    const lineasNota = partirLineas('Nota: ' + nota, ANCHO, 9.5);
-    if (y + lineasNota.length * 12 + 110 > 760) {
-      d.pagina();
-      y = 54;
-    }
-    lineasNota.forEach((t, i) => {
-      if (i === 0) {
-        const ww = d.texto(L, y, 'Nota:', { size: 9.5, bold: true });
-        d.texto(L + ww + 2.5, y, t.slice(5).trim(), { size: 9.5 });
-      } else d.texto(L, y, t, { size: 9.5 });
-      y += 12;
+    // ---- condiciones (izquierda) y firma (derecha)
+    const anticipo = Number(p.anticipo);
+    const anchoCond = 300;
+    // (el tiempo de entrega ya va en el recuadro del cliente)
+    const items = [['Forma de pago:', `${anticipo}% al inicio de obra y ${100 - anticipo}% contra entrega.`]];
+    if (p.incluye) items.push(['Incluye:', `${p.incluye}.`]);
+    if (cfg.nota) items.push(['Nota:', cfg.nota]);
+    const partidos = items.map(([et, t]) => partirLineas(et + ' ' + t, anchoCond - 14, 9.5));
+    const altoCond = 18 + partidos.reduce((a, ls) => a + ls.length * 12.5 + 4, 0);
+    const altoBloque = Math.max(altoCond, 112);
+    if (y + 30 + altoBloque > 738) y = nuevaPagina();
+    else y += 30;
+
+    d.texto(L, y, 'CONDICIONES', { size: 8.5, bold: true, color: AZUL });
+    let yc = y + 17;
+    items.forEach(([et], i) => {
+      d.texto(L, yc, '•', { size: 9.5, color: AZUL });
+      partidos[i].forEach((t, j) => {
+        if (j === 0 && t.startsWith(et)) {
+          const we2 = d.texto(L + 11, yc, et, { size: 9.5, bold: true, color: TEXTO });
+          d.texto(L + 11 + we2 + 2.6, yc, t.slice(et.length).trim(), { size: 9.5, color: TEXTO });
+        } else d.texto(L + 11, yc, t, { size: 9.5, color: TEXTO });
+        yc += 12.5;
+      });
+      yc += 4;
     });
 
-    // Pie: forma de pago y firma
-    y += 22;
-    const anticipo = Number(p.anticipo);
-    d.texto(L, y, 'Forma de pago:', { size: 10.5, bold: true });
-    d.texto(L, y + 16, `${anticipo}% Inicio de obra`, { size: 10.5 });
-    d.texto(L, y + 31, `${100 - anticipo}% Contra entrega`, { size: 10.5 });
-
-    const cx = R - 95;
+    const cx = R - 88;
     if (imgs.firma) {
-      const esc = Math.min(160 / imgs.firma.w, 58 / imgs.firma.h);
-      const fw = imgs.firma.w * esc;
-      const fh = imgs.firma.h * esc;
-      d.imagen(imgs.firma, cx - fw / 2, y + 2 + (58 - fh), fw, fh);
+      const e = Math.min(165 / imgs.firma.w, 54 / imgs.firma.h);
+      const fw = imgs.firma.w * e;
+      const fh = imgs.firma.h * e;
+      d.imagen(imgs.firma, cx - fw / 2, y + 8 + (54 - fh), fw, fh);
     }
-    d.linea(cx - 85, y + 62, cx + 85, y + 62, { grosor: 0.8 });
-    d.texto(cx, y + 76, cfg.contratista, { size: 10.5, bold: true, alinear: 'centro' });
-    d.texto(cx, y + 90, 'Contratista', { size: 9.5, alinear: 'centro' });
+    d.linea(cx - 84, y + 68, cx + 84, y + 68, { color: TEXTO, grosor: 0.8 });
+    d.texto(cx, y + 82, cfg.contratista || '', { size: 10.5, bold: true, color: TEXTO, alinear: 'centro' });
+    d.texto(cx, y + 95, 'Contratista', { size: 9, color: SUAVE, alinear: 'centro' });
+    d.texto(cx, y + 107, cfg.empresa || '', { size: 8.5, bold: true, color: AZUL, alinear: 'centro' });
 
-    return d.salida();
+    pie();
+    return d;
   }
 
-  return { generar, anchoTexto, partirLineas, AZUL, AZUL_CLARO };
+  function generar(p, cfg, imgs) {
+    return construir(p, cfg, imgs).salida();
+  }
+
+  return { generar, construir, anchoTexto, partirLineas, AZUL, AZUL_CLARO };
 });

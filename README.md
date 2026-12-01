@@ -8,14 +8,21 @@ No necesita servidor ni base de datos: es una página estática (HTML, CSS y Jav
 
 1. **+ Hacer una proforma nueva**
 2. **¿Para quién es?** Escribir o tocar 🎤 y decir el nombre ("arquitecto Juan Pérez"). Aparecen los clientes anteriores para tocarlos.
-3. **¿Qué material?** Tocar: piedra sinterizada, cuarzo, granito, mármol, porcelanato, "piedra sinterizada o cuarzo" u otro.
-4. **¿Qué trabajo es?** Tocar: mesones de cocina, de baño, counter, paredes, pisos, gradas u otro. La descripción se escribe sola.
-5. **Medidas y precios.** **+ Agregar medida** → tocar 🎤 **Decir la medida** y hablar: *"cocina 3 punto 20 metros por 120"*. También se puede tocar el lugar y escribir los números. El precio de la última proforma del mismo material aparece ya puesto.
-6. **📤 Enviar por WhatsApp.** Se abre el menú de compartir del teléfono con el PDF listo. También hay **Guardar PDF en el teléfono**.
+3. **¿Qué material?** Tocar: piedra sinterizada, cuarzo, granito, mármol, porcelanato, "piedra sinterizada o cuarzo" u otro. Abajo aparece **Color** (opcional): tocar uno, escribirlo o dictarlo; si no se quiere poner, solo **Siguiente**.
+4. **¿Qué trabajo es?** Tocar **todos** los que lleva (mesones de cocina, de baño, counter, barrederas, paredes, pisos, gradas, arreglos…). Si falta alguno, escribirlo o dictarlo en **¿Lleva otro trabajo?** → queda guardado como botón para la próxima vez. La descripción se escribe sola y se ve abajo.
+5. **¿Qué incluye el precio?** Marcar o quitar: materiales, transporte, mano de obra, instalación, salpicaderos, perforaciones, filo redondo, pulido, retiro de escombros, o agregar otro.
+6. **Medidas y precios.** **+ Agregar medida** → tocar 🎤 **Decir la medida** (*"cocina 3 punto 20 metros por 120"*, *"arreglo de mesón valor 100"*) o tocar el lugar y escribir. En **¿Cómo se cobra?** se elige *por metro lineal*, *por metro cuadrado* o **precio fijo** (arreglos, instalaciones). El precio de la última proforma del mismo material aparece ya puesto.
+7. **📤 Enviar por WhatsApp.** Se abre el menú de compartir del teléfono con el PDF listo. También hay **Guardar PDF en el teléfono**.
 
 Con **+ Agregar otro material** se puede dar una segunda opción (por ejemplo cuarzo y granito) con las mismas medidas, para que el cliente compare, o combinar materiales en un solo total.
 
 Las cuentas siempre las hace la app. En **Dictar todo de una vez** se puede dictar o pegar un mensaje de WhatsApp completo; si trae cuentas mal hechas, la app avisa y usa el valor correcto.
+
+## Diseño de la proforma
+
+Franja azul arriba, logo y "PROFORMA N.º 0001" con la fecha, datos de la empresa, recuadro con el cliente y el tiempo de entrega, descripción, tabla con encabezado azul, total destacado, condiciones (forma de pago, qué incluye, nota), **firma de Gustavo Vega** y pie con los datos de contacto. La vista previa de la app es el mismo PDF dibujado en pantalla.
+
+La firma (`img/firma.png`) se tomó de las proformas originales. En **Ajustes** se puede reemplazar por una foto mejor, quitar o volver a la original.
 
 ## Colores
 
@@ -26,7 +33,7 @@ Son los de la proforma original en Word: azul del logo `#375f92`, azul del e-mai
 1. Abrir `https://avegac1996.github.io/proformasgvmarmol/` en **Google Chrome** del teléfono.
 2. Menú ⋮ → **Agregar a pantalla principal**. Queda un ícono como una app.
 3. Tocar 🎤 una vez y **permitir el micrófono**.
-4. **⚙️ Ajustes**: subir la **foto de la firma** (sobre papel blanco), revisar los datos de la empresa y, si se usa, conectar Google Drive. **Guardar ajustes**.
+4. **⚙️ Ajustes**: revisar los datos de la empresa y, si se usa, conectar Google Drive. La firma ya viene puesta; si se tiene una foto más nítida (sobre papel blanco), se puede subir ahí. **Guardar ajustes**.
 5. Hacer una proforma de prueba y enviarla por WhatsApp a uno mismo.
 
 ## Dónde se guardan las proformas
@@ -57,6 +64,8 @@ index.html        página
 css/estilos.css   diseño (celular primero) con los colores de la proforma
 js/parser.js      interpreta el dictado → proforma
 js/pdf.js         arma el PDF tamaño Carta sin librerías
+js/vista.js       dibuja ese mismo PDF en pantalla (vista previa)
+img/firma.png     firma del contratista
 js/app.js         pantallas en pasos, micrófono, guardado, envío, Google Drive
 drive/Codigo.gs   script de Google para guardar en Drive
 tests/            pruebas del intérprete y del PDF

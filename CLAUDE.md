@@ -24,11 +24,15 @@ Repositorio: https://github.com/avegac1996/proformasgvmarmol (público; se publi
 | `css/estilos.css` | Diseño celular primero, colores de la proforma. Clases `.h-*` = vista previa de la hoja (816 px, se escala para caber). |
 | `js/parser.js` | `ProformaParser.interpretar(texto)` → proforma. UMD: navegador y Node. Sin dependencias. |
 | `js/pdf.js` | `ProformaPDF.generar(proforma, config, imagenes)` → `Uint8Array` del PDF Carta. Escrito a mano: Helvetica estándar con WinAnsiEncoding (tildes, ñ), tabla de anchos AFM para partir líneas, imágenes JPEG (firma, logo), salto de página. UMD. |
-| `js/app.js` | Pantallas: `inicio`, `paso` (1 cliente, 2 material, 3 trabajo, 4 medidas), `revisar`, `dictar`, `ajustes`. Micrófono (Web Speech API, `es-EC`), `localStorage`, envío por `navigator.share`, Google Drive. |
+| `js/vista.js` | `ProformaVista.pintar(contenedor, ProformaPDF.construir(...))`: dibuja en `<canvas>` las mismas instrucciones del PDF. La vista previa ES el PDF; no hay una maqueta HTML aparte. |
+| `js/app.js` | Pantallas: `inicio`, `paso` (1 cliente, 2 material + color opcional, 3 trabajos (varios + propios), 4 qué incluye, 5 medidas), `revisar`, `dictar`, `ajustes`. Micrófono (Web Speech API, `es-EC`), `localStorage`, envío por `navigator.share`, Google Drive. |
+| `img/firma.png` | Firma de Gustavo Vega sacada de los PDF originales (144×47 px, limpiada y agrandada, fondo transparente). Se usa por defecto; Ajustes permite cambiarla o quitarla (`config.sinFirma`). |
 | `drive/Codigo.gs` | Google Apps Script que el usuario instala en su cuenta: guarda el PDF (recibido en base64) y el JSON de cada proforma en una carpeta de Drive. |
 | `tests/` | `parser.test.js` y `pdf.test.js` con `node:test` (`npm test`). |
 
-La vista previa (`htmlHoja` en `app.js`) y el PDF (`generar` en `pdf.js`) dibujan la misma hoja por separado: un cambio de formato va en los dos.
+Un cambio de diseño de la proforma se hace solo en `construir()` de `js/pdf.js`; si se usa una instrucción PDF nueva, agregarla también al intérprete de `js/vista.js`.
+
+Diseño actual del PDF: franja azul, logo (óvalo) + "PROFORMA / N.º / fecha" a la derecha, servicios y contacto, título del trabajo, recuadro (azul claro) con Atención/Cliente y Tiempo de entrega, descripción, tabla con encabezado azul y filas alternas, total en recuadro azul, condiciones (forma de pago, incluye, nota) + firma, pie con contacto. Líneas de precio fijo muestran "Global" y "—".
 
 Comandos:
 - Pruebas: `npm test`
@@ -51,19 +55,22 @@ Los datos de la empresa están en `CONFIG_INICIAL` de `js/app.js` y se editan en
 ## Modelo de datos
 
 ```
-Proforma { id, numero (null = "Sin terminar"), fecha (AAAA-MM-DD), material, trabajo (clave de TRABAJOS),
-           tipo, titulo, textoManual (no regenerar título/descripción), cliente, atencion,
-           descripcion, incluye, modo: 'suma' | 'opciones', grupos[], tiempoEntrega,
+Proforma { id, numero (null = "Sin terminar"), fecha (AAAA-MM-DD), material, color,
+           trabajos[] (claves de TRABAJOS o textos propios), tipo, titulo,
+           textoManual (no regenerar título/descripción), cliente, atencion, descripcion,
+           incluyeLista[] + incluye (texto), modo: 'suma' | 'opciones', grupos[], tiempoEntrega,
            anticipo (%), dictado (texto original), advertencias[], paso, creada, actualizada }
 Grupo    { nombre (material, p. ej. "Cuarzo negro"), lineas[] }
-Linea    { area, cantidad, unidad: 'ml' | 'm2' | 'u', precio (null = valor global), subtotal }
+Linea    { area, cantidad, unidad: 'ml' | 'm2' | 'fijo', precio (null = precio fijo), subtotal }
 ```
 
 - `modo = 'opciones'`: los grupos son alternativas (el cliente elige una), cada uno con su total.
 - `modo = 'suma'`: proyecto mixto o híbrido, un solo total.
 - Tipos: Piedra sinterizada, Cuarzo, Granito, Mármol, Porcelanato, Grano lavado, Piedra sinterizada o cuarzo, Mixto, Otro (`ProformaParser.TIPOS`).
 - El número se asigna al terminar los pasos (`guardarActual(true)`, usa `config.siguiente`); los borradores no gastan números.
-- Título y descripción salen de material + trabajo (`actualizarTextos`) mientras `textoManual` sea false.
+- Título y descripción salen de material + color + trabajos (`actualizarTextos`) mientras `textoManual` sea false. Varios trabajos → título "trabajos de <material>".
+- Los trabajos y "incluye" que el usuario escribe se recuerdan en `config.trabajosPropios` / `config.incluyePropios` (máx. 8) y aparecen como botones.
+- Proformas guardadas con el formato viejo (`trabajo` único, `incluye` como texto) se leen con `trabajosDe()` / `incluyeDe()`.
 
 ## Reglas de cálculo
 
@@ -90,7 +97,9 @@ Recepción
 ```
 
 - `normalizar()`: corrige errores de voz ("pierda" → piedra, "sintetizada" → sinterizada, "instituciones de" → instalación de), convierte "punto"/"coma" en decimales, "metros" → `ml`, "metros cuadrados" → `m2`, "por"/"x"/"×" → `x`, "igual" → `=`, "nueva línea" → salto.
-- Medida: `cantidad [ml|m2] x precio [= subtotal]` o `cantidad unidad = valor global`.
+- Medida: `cantidad [ml|m2] x precio [= subtotal]`, `cantidad unidad = valor global`, o **precio fijo** sin metros: renglón "Instalación pared:" seguido de "300 dólares", "Arreglo mesón: 100" o dictado "… valor 100" (`prepararValoresFijos` los reescribe como "= valor").
+- "Cliente Ing. X" sin "atención" se toma como Atención (es una persona).
+- Renglones de la descripción que empiezan con mayúscula se unen con ". ".
 - Palabras clave de cabecera: `proforma de`, `cliente`, `atención`, `descripción`; además `tiempo de entrega` y `forma de pago` en cualquier parte.
 - El texto antes de cada medida da el **área** (última línea o, si es una línea larga, las palabras finales que están en `AREAS`/`QUALIFIERS`).
 - Un renglón corto con un material (o "opción …") abre un **grupo** nuevo. Varios grupos con su propio total → `modo = 'opciones'`.
@@ -105,7 +114,7 @@ Recepción
 
 ## Privacidad
 
-El repositorio es público. No subir: PDFs de proformas reales (`.gitignore` excluye `*.pdf`), respaldos JSON, firma, nombres de clientes, ID de carpeta ni clave de Drive.
+El repositorio es público. No subir: PDFs de proformas reales (`.gitignore` excluye `*.pdf`), respaldos JSON, nombres de clientes, ID de carpeta ni clave de Drive. Excepción decidida por el usuario: `img/firma.png` (la firma del contratista) se publica para que salga sin configurar nada; con el repositorio público cualquiera puede descargarla.
 
 ## Pendiente / ideas
 

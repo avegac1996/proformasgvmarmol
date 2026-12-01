@@ -116,6 +116,43 @@ paredes de ascensores 18 metros cuadrados por 135`);
   ]);
 });
 
+test('varios trabajos con valores fijos sin metros', () => {
+  const r = interpretar(`Proforma de trabajo de piedra sinterizada
+Cliente Ing Luis Vega
+Descripción
+Fabricación e instalación de barrederas de piedra sinterizada color negro brillante
+Colocación de plancha de piedra en pared y arreglo mesones
+Barrederas :
+20 ml x 20= 400
+Instalación pared:
+300 dólares
+Arreglo meson:
+100
+Total 800`);
+  assert.equal(r.titulo, 'trabajo de piedra sinterizada');
+  assert.equal(r.atencion, 'Ing. Luis Vega');
+  assert.equal(r.cliente, '');
+  assert.equal(
+    r.descripcion,
+    'Fabricación e instalación de barrederas de piedra sinterizada color negro brillante. Colocación de plancha de piedra en pared y arreglo mesones'
+  );
+  assert.deepEqual(resumen(r)[0].lineas, [
+    ['Barrederas', 20, 'ml', 20, 400],
+    ['Instalación pared', null, 'fijo', null, 300],
+    ['Arreglo meson', null, 'fijo', null, 100],
+  ]);
+  assert.deepEqual(r.advertencias, []);
+});
+
+test('valor fijo dictado en la misma línea', () => {
+  const r = interpretar('arreglo de mesón valor 100 dólares\ninstalación de pared: 300\ncocina 2 metros por 120');
+  assert.deepEqual(resumen(r)[0].lineas, [
+    ['Arreglo de mesón', null, 'fijo', null, 100],
+    ['Instalación de pared', null, 'fijo', null, 300],
+    ['Cocina', 2, 'ml', 120, 240],
+  ]);
+});
+
 test('opciones dichas con la palabra opción y precio global', () => {
   const r = interpretar(`proforma de piedra sinterizada atención arquitecto juan pérez descripción aumento de cascada en counter
 opción piedra sinterizada blanca
