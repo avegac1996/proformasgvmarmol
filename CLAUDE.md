@@ -112,6 +112,13 @@ Recepción
 - Google Drive opcional: Ajustes guarda la URL `/exec` del Apps Script y la clave. Las peticiones son `POST` con cuerpo JSON en `text/plain` (evita el preflight de CORS). Acciones: `probar`, `guardar` (JSON en `datos/` + el mismo PDF que se envía, en base64), `listar`, `eliminar`.
 - El ID de la carpeta de Drive y la clave **no** van al repositorio: se pegan en el script dentro de la cuenta del usuario.
 
+## Publicación y teléfonos
+
+- Al publicar cambios, **subir el número de versión** `?v=N` en los `<link>`/`<script>` de `index.html`; si no, los teléfonos siguen usando los archivos viejos guardados en caché.
+- Enviar/guardar el PDF no funciona en navegadores internos (el que abre WhatsApp, Facebook, Instagram: Android WebView); ahí sale "URL desconocida". La app los detecta (`navegadorLimitado` en `app.js`) y ofrece abrir en Chrome con un enlace `intent://`. Debe usarse en Chrome o desde el ícono de "Agregar a pantalla principal".
+- El PDF se prepara al abrir la proforma (`prepararPDF`), para que `navigator.share` se llame enseguida tras el toque (si se demora, el teléfono niega el permiso).
+- La numeración empieza en **1996** (`CONFIG_INICIAL.siguiente`; migración única con `config.numeracion1996`). Se puede cambiar en Ajustes.
+
 ## Privacidad
 
 El repositorio es público. No subir: PDFs de proformas reales (`.gitignore` excluye `*.pdf`), respaldos JSON, nombres de clientes, ID de carpeta ni clave de Drive. Excepción decidida por el usuario: `img/firma.png` (la firma del contratista) se publica para que salga sin configurar nada; con el repositorio público cualquiera puede descargarla.

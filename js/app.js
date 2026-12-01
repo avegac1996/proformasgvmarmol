@@ -19,7 +19,7 @@
     entrega: '7 días',
     anticipo: 70,
     incluye: 'materiales, transporte y mano de obra',
-    siguiente: 1,
+    siguiente: 1996, // la numeración de GV Mármol continúa desde la 1996
     firma: '',
     logo: '',
     driveUrl: '',
@@ -106,6 +106,12 @@
 
   let config = Object.assign({}, CONFIG_INICIAL, leer(CLAVE_CONFIG, {}));
   let proformas = leer(CLAVE_PROFORMAS, []);
+  // Una sola vez: llevar la numeración a 1996 en teléfonos que ya tenían la app (después se respeta Ajustes).
+  if (!config.numeracion1996) {
+    config.siguiente = Math.max(config.siguiente || 1, 1996, Math.max(0, ...proformas.map((p) => p.numero || 0)) + 1);
+    config.numeracion1996 = true;
+    escribir(CLAVE_CONFIG, config);
+  }
 
   const estado = { vista: 'inicio', actual: null, paso: 1, desdeRevisar: false, form: null, filtro: '' };
 
@@ -306,6 +312,36 @@
     return new Blob([window.ProformaPDF.generar(p, config, imagenesPDF)], { type: 'application/pdf' });
   }
 
+  /* Navegadores "limitados": el que se abre desde WhatsApp, Facebook, Instagram, etc. (Android WebView).
+     No pueden compartir ni descargar archivos: al intentarlo muestran "URL desconocida".
+     En ese caso se ofrece abrir la app en Google Chrome. */
+  const UA = navigator.userAgent || '';
+  const esAndroid = /Android/i.test(UA);
+  const navegadorLimitado = /; wv\)|FBAN|FBAV|Instagram|WhatsApp|Line\/|GSA\//i.test(UA);
+  const URL_APP = location.href.split('#')[0].split('?')[0];
+  const urlAbrirEnChrome = () => `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
+
+  function mostrarAbrirEnChrome() {
+    cerrarModal();
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.id = 'modal';
+    m.innerHTML = `
+      <div class="modal-caja" role="dialog" aria-modal="true">
+        <h2>Abra la app en Google Chrome</h2>
+        <p>Este navegador (el que se abre desde WhatsApp u otra app) <b>no permite enviar ni guardar el PDF</b>.</p>
+        ${esAndroid ? `<a class="btn-gigante" href="${urlAbrirEnChrome()}">Abrir en Google Chrome</a>` : ''}
+        <button class="btn-grande ancho" data-accion="copiar-enlace">📋 Copiar el enlace</button>
+        <p class="sub">Para que siempre funcione: en Chrome toque ⋮ → <b>Agregar a pantalla principal</b> y abra la app desde ese ícono.</p>
+        <button class="btn-sec" data-accion="cerrar-modal">Cerrar</button>
+      </div>`;
+    app.appendChild(m);
+  }
+  function cerrarModal() {
+    const m = document.getElementById('modal');
+    if (m) m.remove();
+  }
+
   function descargarBlob(blob, nombre) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -313,38 +349,59 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+
+  /* El PDF se arma apenas se abre la proforma (y cada vez que cambia), así al tocar "Enviar"
+     el menú de compartir se abre al instante. Si se arma después del toque, el teléfono
+     puede negar el permiso de compartir. */
+  let pdfPreparado = null;
+  const claveDe = (p) => JSON.stringify(Object.assign({}, p, { actualizada: null })) + (config.firma || '').length + (config.sinFirma ? 1 : 0);
+  async function prepararPDF(p) {
+    const clave = claveDe(p);
+    if (pdfPreparado && pdfPreparado.clave === clave) return pdfPreparado;
+    const blob = await obtenerPDF(p);
+    const nombre = nombreArchivo(p) + '.pdf';
+    pdfPreparado = { clave, blob, nombre, archivo: new File([blob], nombre, { type: 'application/pdf' }) };
+    return pdfPreparado;
+  }
+
+  function guardarEnTelefono(pdf) {
+    if (navegadorLimitado) return mostrarAbrirEnChrome();
+    descargarBlob(pdf.blob, pdf.nombre);
+    aviso('El PDF se guardó en Descargas.');
   }
 
   async function enviarPDF() {
     const p = estado.actual;
     guardarActual(true);
-    const blob = await obtenerPDF(p);
-    const nombre = nombreArchivo(p) + '.pdf';
-    const archivo = new File([blob], nombre, { type: 'application/pdf' });
-    if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+    if (navegadorLimitado) return mostrarAbrirEnChrome();
+    const listo = pdfPreparado && pdfPreparado.clave === claveDe(p) ? pdfPreparado : null;
+    const pdf = listo || (await prepararPDF(p));
+    if (navigator.canShare && navigator.canShare({ files: [pdf.archivo] })) {
       try {
-        await navigator.share({ files: [archivo], title: nombre });
+        await navigator.share({ files: [pdf.archivo], title: pdf.nombre });
+        subirADrive(p, pdf.blob);
       } catch (e) {
-        if (e.name !== 'AbortError') {
-          descargarBlob(blob, nombre);
-          aviso('Se guardó el PDF en Descargas. Ábralo y envíelo por WhatsApp.');
+        if (e.name === 'AbortError') return; // cerró el menú sin elegir
+        if (e.name === 'NotAllowedError' && !listo) {
+          aviso('El PDF ya está listo. Toque “Enviar por WhatsApp” otra vez.');
+          return;
         }
+        guardarEnTelefono(pdf);
       }
     } else {
-      descargarBlob(blob, nombre);
-      aviso('Se guardó el PDF en Descargas. Ábralo y envíelo por WhatsApp.');
+      guardarEnTelefono(pdf);
+      if (!navegadorLimitado) aviso('Se guardó el PDF en Descargas. Ábralo y envíelo por WhatsApp.', 5000);
     }
-    subirADrive(p, blob);
   }
 
   async function descargarPDF() {
     const p = estado.actual;
     guardarActual(true);
-    const blob = await obtenerPDF(p);
-    descargarBlob(blob, nombreArchivo(p) + '.pdf');
-    aviso('PDF guardado en Descargas.');
-    subirADrive(p, blob);
+    const pdf = await prepararPDF(p);
+    guardarEnTelefono(pdf);
+    subirADrive(p, pdf.blob);
   }
 
   // ------------------------------------------------------------------------ Google Drive
@@ -409,6 +466,7 @@
     await imagenesListas;
     if (turno !== pintando || !h.isConnected) return;
     await window.ProformaVista.pintar(h, window.ProformaPDF.construir(estado.actual, config, imagenesPDF));
+    prepararPDF(estado.actual);
   }
   let pintarTimer;
   const pintarPronto = () => {
@@ -437,12 +495,20 @@
     window.scrollTo(0, mantenerScroll ? scroll : 0);
   }
 
+  function avisoNavegador() {
+    return navegadorLimitado
+      ? `<div class="advertencias"><b>Está usando un navegador que no puede enviar PDF.</b><br>Ábrala en Google Chrome para poder enviar y guardar las proformas.
+          <button class="btn-grande ancho" data-accion="abrir-chrome">Cómo abrirla en Chrome</button></div>`
+      : '';
+  }
+
   function vInicio() {
     const f = estado.filtro.toLowerCase();
     const lista = [...proformas]
       .sort((a, b) => (b.actualizada || b.creada || '').localeCompare(a.actualizada || a.creada || ''))
       .filter((p) => !f || [p.cliente, p.atencion, p.titulo, numeroTxt(p.numero)].join(' ').toLowerCase().includes(f));
     return `
+      ${avisoNavegador()}
       <button class="btn-gigante" data-accion="nueva"><span class="icono mas-icono">+</span>Hacer una proforma nueva</button>
       ${proformas.length ? '<h2 class="titulo-seccion">Proformas hechas</h2>' : ''}
       ${proformas.length > 6 ? `<input type="search" id="buscar" class="buscar" placeholder="Buscar por nombre o número" value="${esc(estado.filtro)}">` : ''}
@@ -1233,6 +1299,17 @@
           guardarActual();
           render(true);
         }
+        break;
+      case 'cerrar-modal':
+        cerrarModal();
+        break;
+      case 'abrir-chrome':
+        mostrarAbrirEnChrome();
+        break;
+      case 'copiar-enlace':
+        (navigator.clipboard ? navigator.clipboard.writeText(URL_APP) : Promise.reject())
+          .then(() => aviso('Enlace copiado. Péguelo en Google Chrome.'))
+          .catch(() => window.prompt('Copie este enlace y ábralo en Google Chrome:', URL_APP));
         break;
       case 'enviar':
         enviarPDF();
