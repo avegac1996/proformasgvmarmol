@@ -25,14 +25,14 @@ Repositorio: https://github.com/avegac1996/proformasgvmarmol (público; se publi
 | `js/parser.js` | `ProformaParser.interpretar(texto)` → proforma. UMD: navegador y Node. Sin dependencias. |
 | `js/pdf.js` | `ProformaPDF.generar(proforma, config, imagenes)` → `Uint8Array` del PDF Carta. Escrito a mano: Helvetica estándar con WinAnsiEncoding (tildes, ñ), tabla de anchos AFM para partir líneas, imágenes JPEG (firma, logo), salto de página. UMD. |
 | `js/vista.js` | `ProformaVista.pintar(contenedor, ProformaPDF.construir(...))`: dibuja en `<canvas>` las mismas instrucciones del PDF. La vista previa ES el PDF; no hay una maqueta HTML aparte. |
-| `js/app.js` | Pantallas: `inicio`, `paso` (1 cliente, 2 material + color opcional, 3 trabajos (varios + propios), 4 qué incluye, 5 medidas), `revisar`, `dictar`, `ajustes`. Micrófono (Web Speech API, `es-EC`), `localStorage`, envío por `navigator.share`, Google Drive. |
-| `img/firma.png` | Firma de Gustavo Vega sacada de los PDF originales (144×47 px, limpiada y agrandada, fondo transparente). Se usa por defecto; Ajustes permite cambiarla o quitarla (`config.sinFirma`). |
+| `js/app.js` | Pantallas: `inicio`, `paso` (1 cliente, 2 material + color opcional, 3 trabajos (varios + propios), 4 qué incluye, 5 tiempo de entrega, 6 medidas), `revisar`, `dictar`, `ajustes`. Micrófono (Web Speech API, `es-EC`), `localStorage`, envío por `navigator.share`, Google Drive. |
+| `img/firma.png` | Firma de Gustavo Vega sacada de los PDF originales (144×47 px), redibujada a 8× con umbral suave (bordes limpios, sin pixelado), tinta azul oscuro #182848, fondo transparente. Se usa por defecto; Ajustes permite cambiarla o quitarla (`config.sinFirma`). |
 | `drive/Codigo.gs` | Google Apps Script que el usuario instala en su cuenta: guarda el PDF (recibido en base64) y el JSON de cada proforma en una carpeta de Drive. |
 | `tests/` | `parser.test.js` y `pdf.test.js` con `node:test` (`npm test`). |
 
 Un cambio de diseño de la proforma se hace solo en `construir()` de `js/pdf.js`; si se usa una instrucción PDF nueva, agregarla también al intérprete de `js/vista.js`.
 
-Diseño actual del PDF: franja azul, logo (óvalo) + "PROFORMA / N.º / fecha" a la derecha, servicios y contacto, título del trabajo, recuadro (azul claro) con Atención/Cliente y Tiempo de entrega, descripción, tabla con encabezado azul y filas alternas, total en recuadro azul, condiciones (forma de pago, incluye, nota) + firma, pie con contacto. Líneas de precio fijo muestran "Global" y "—".
+Diseño actual del PDF: franja azul, logo (óvalo) + "PROFORMA / N.º" a la derecha, materiales (`servicios`) y trabajos (`especialidades`) + contacto, título que SIEMPRE empieza con "PROFORMA DE …", recuadro (azul claro) con Atención/Cliente y **Fecha**, descripción y debajo "Incluye: …", tabla con encabezado azul y filas alternas, total en recuadro azul, condiciones (forma de pago, **tiempo aproximado de entrega**, nota) + firma, pie con contacto. El tiempo de entrega va abajo, como en la original, no en el recuadro. Líneas de precio fijo muestran "Global" y "—".
 
 Comandos:
 - Pruebas: `npm test`
@@ -69,6 +69,8 @@ Linea    { area, cantidad, unidad: 'ml' | 'm2' | 'fijo', precio (null = precio f
 - Tipos: Piedra sinterizada, Cuarzo, Granito, Mármol, Porcelanato, Grano lavado, Piedra sinterizada o cuarzo, Mixto, Otro (`ProformaParser.TIPOS`).
 - El número se asigna al terminar los pasos (`guardarActual(true)`, usa `config.siguiente`); los borradores no gastan números.
 - Título y descripción salen de material + color + trabajos (`actualizarTextos`) mientras `textoManual` sea false. Varios trabajos → título "trabajos de <material>".
+- La fecha es la del día en que se genera/envía (`fechaDeHoy` al abrir la pantalla final), salvo que se cambie a mano en Más opciones (`fechaManual`).
+- En las medidas, el botón "✏️ Otro" permite escribir el detalle; lo escrito se recuerda en `config.areasPropias`.
 - Los trabajos y "incluye" que el usuario escribe se recuerdan en `config.trabajosPropios` / `config.incluyePropios` (máx. 8) y aparecen como botones.
 - Proformas guardadas con el formato viejo (`trabajo` único, `incluye` como texto) se leen con `trabajosDe()` / `incluyeDe()`.
 

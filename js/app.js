@@ -9,7 +9,8 @@
 
   const CONFIG_INICIAL = {
     empresa: 'GV MÁRMOL',
-    servicios: 'Granito, Grano Lavado, Mármol, Porcelanato',
+    servicios: 'Mármol, Granito, Cuarzo, Piedra sinterizada, Porcelanato, Grano lavado',
+    especialidades: 'Mesones, pisos, gradas, barrederas, revestimientos, lavamanos, fachadas, pulido y cristalizado',
     direccion: 'Calle anagaes N 52-521',
     telefonos: '2416481 / 0988007005',
     email: 'gvmarmol@hotmail.com',
@@ -37,6 +38,15 @@
     paredes: { etiqueta: 'Paredes (revestimiento)', frase: 'revestimiento de paredes', titulo: 'revestimiento', unidad: 'm2', areas: ['Pared'] },
     pisos: { etiqueta: 'Pisos', frase: 'pisos', titulo: 'pisos', unidad: 'm2', areas: ['Piso'] },
     gradas: { etiqueta: 'Gradas', frase: 'gradas', titulo: 'gradas', unidad: 'ml', areas: ['Gradas'] },
+    isla: { etiqueta: 'Isla de cocina', frase: 'isla de cocina', titulo: 'isla', unidad: 'ml', areas: ['Isla'] },
+    lavamanos: { etiqueta: 'Lavamanos / lavabos', frase: 'lavamanos', titulo: 'lavamanos', unidad: 'fijo', areas: ['Lavamanos'] },
+    duchas: { etiqueta: 'Duchas y tinas', frase: 'revestimiento de duchas', titulo: 'duchas', unidad: 'm2', areas: ['Ducha', 'Tina'] },
+    fachadas: { etiqueta: 'Fachadas', frase: 'revestimiento de fachada', titulo: 'fachada', unidad: 'm2', areas: ['Fachada'] },
+    chimenea: { etiqueta: 'Chimenea', frase: 'chimenea', titulo: 'chimenea', unidad: 'm2', areas: ['Chimenea'] },
+    mesas: { etiqueta: 'Mesas y repisas', frase: 'mesas y repisas', titulo: 'mesas', unidad: 'ml', areas: ['Mesa', 'Repisa'] },
+    ventanas: { etiqueta: 'Ventanas (alféizares)', frase: 'alféizares de ventanas', titulo: 'ventanas', unidad: 'ml', areas: ['Ventana'] },
+    bbq: { etiqueta: 'BBQ / parrilla', frase: 'mesón de BBQ', titulo: 'BBQ', unidad: 'ml', areas: ['BBQ'] },
+    pulido: { etiqueta: 'Pulido y cristalizado', frase: 'pulido y cristalizado de pisos', titulo: 'pulido', unidad: 'm2', servicio: true, areas: ['Pulido de piso'] },
     arreglo: { etiqueta: 'Arreglos o reparaciones', frase: 'arreglo de mesones', titulo: 'arreglos', unidad: 'fijo', servicio: true, areas: ['Arreglo de mesón'] },
   };
   const AREAS_RAPIDAS = ['Cocina', 'Baño', 'Isla', 'Cascada', 'Backsplash', 'Counter', 'Pared', 'Piso'];
@@ -75,12 +85,20 @@
       if (t) t.areas.forEach((a) => mapa.has(a) || mapa.set(a, t.unidad));
       else mapa.has(k) || mapa.set(k, 'fijo');
     }
+    (config.areasPropias || []).forEach((a) => mapa.has(a) || mapa.set(a, null));
     AREAS_RAPIDAS.forEach((a) => mapa.has(a) || mapa.set(a, null));
-    return [...mapa.entries()].slice(0, 14);
+    return [...mapa.entries()].slice(0, 18);
   }
-  const PREGUNTAS = { 1: '¿Para quién es la proforma?', 2: '¿Qué material?', 3: '¿Qué trabajo es?', 4: '¿Qué incluye el precio?', 5: 'Medidas y precios' };
-  const PASOS = 5;
-  const PASO_MEDIDAS = 5;
+  const PREGUNTAS = { 1: '¿Para quién es la proforma?', 2: '¿Qué material?', 3: '¿Qué trabajo es?', 4: '¿Qué incluye el precio?', 5: '¿En cuánto tiempo se entrega?', 6: 'Medidas y precios' };
+  const PASOS = 6;
+  const PASO_MEDIDAS = 6;
+  const PASO_ENTREGA = 5;
+  const ENTREGAS = ['5 días', '7 días', '10 días', '15 días', '20 días', '30 días', 'A convenir'];
+  // "15" -> "15 días"; "una semana" se deja como está
+  const normalizarEntrega = (t) => {
+    t = String(t || '').trim().replace(/\.$/, '');
+    return /^\d+$/.test(t) ? `${t} días` : t;
+  };
   const COLORES = ['Blanco', 'Negro', 'Gris', 'Beige', 'Negro brillante', 'Blanco Carrara', 'Negro San Gabriel', 'Café'];
   const INCLUYE_OPCIONES = ['materiales', 'transporte', 'mano de obra', 'instalación', 'salpicaderos', 'perforaciones', 'filo redondo', 'pulido', 'retiro de escombros'];
 
@@ -106,6 +124,10 @@
 
   let config = Object.assign({}, CONFIG_INICIAL, leer(CLAVE_CONFIG, {}));
   let proformas = leer(CLAVE_PROFORMAS, []);
+  if (config.servicios === 'Granito, Grano Lavado, Mármol, Porcelanato') {
+    config.servicios = CONFIG_INICIAL.servicios;
+    escribir(CLAVE_CONFIG, config);
+  }
   // Una sola vez: llevar la numeración a 1996 en teléfonos que ya tenían la app (después se respeta Ajustes).
   if (!config.numeracion1996) {
     config.siguiente = Math.max(config.siguiente || 1, 1996, Math.max(0, ...proformas.map((p) => p.numero || 0)) + 1);
@@ -223,7 +245,9 @@
       fab = fab.filter((f) => f !== 'mesones de baño').map((f) => (f === 'mesones de cocina' ? 'mesones de cocina y baño' : f));
     }
     const frases = [];
-    const color = String(p.color || '').trim().toLowerCase().replace(/^color\s+/, '');
+    // "Negro San Gabriel" -> "negro San Gabriel" (solo la primera letra en minúscula)
+    let color = String(p.color || '').trim().replace(/^color\s+/i, '');
+    color = color.charAt(0).toLowerCase() + color.slice(1);
     const enMaterial = mat ? ` en ${mat}${color ? ' color ' + color : ''}` : '';
     if (fab.length) frases.push(`Fabricación e instalación de ${listaConY(fab)}${enMaterial}`);
     ks.filter((k) => !TRABAJOS[k] || TRABAJOS[k].servicio).forEach((k) => frases.push(capitalizar(TRABAJOS[k] ? TRABAJOS[k].frase : k)));
@@ -484,7 +508,16 @@
     </header>`;
   }
 
+  // La fecha de la proforma es la del día en que se genera / envía, salvo que se cambie a mano.
+  function fechaDeHoy(p) {
+    if (p && !p.fechaManual && p.fecha !== hoyISO()) {
+      p.fecha = hoyISO();
+      guardarActual();
+    }
+  }
+
   function render(mantenerScroll = false) {
+    if (estado.vista === 'revisar') fechaDeHoy(estado.actual);
     pararMic();
     const scroll = window.scrollY;
     const v = estado.vista;
@@ -619,6 +652,17 @@
           <button class="btn-grande ancho" data-accion="agregar-incluye"><span class="mas-icono">+</span> Agregar</button>
         </div>
         <div class="vista-texto">${elegidos.length ? `<b>En la proforma dirá:</b><br>Incluye: ${esc(listaConY(elegidos))}.` : 'No se pondrá qué incluye.'}</div>`;
+    } else if (n === PASO_ENTREGA) {
+      cuerpo = `
+        <p class="sub">Toque una opción, o escriba o diga otro tiempo.</p>
+        <div class="tiles">
+          ${ENTREGAS.map((t) => `<button class="tile ${p.tiempoEntrega === t ? 'sel' : ''}" data-accion="entrega" data-t="${t}">${p.tiempoEntrega === t ? '✓ ' : ''}${t}</button>`).join('')}
+        </div>
+        <div class="campo otro-trabajo">
+          <label for="f-entrega">Otro tiempo de entrega</label>
+          <div class="con-mic"><input id="f-entrega" data-campo-p="tiempoEntrega" value="${esc(ENTREGAS.includes(p.tiempoEntrega) ? '' : p.tiempoEntrega || '')}" autocomplete="off" placeholder="Ej.: 12 días, de acuerdo a lo acordado">${micBoton('f-entrega', 'tiempo de entrega')}</div>
+        </div>
+        <div class="vista-texto"><b>En la proforma dirá (abajo):</b><br>Tiempo aproximado de entrega: ${esc(normalizarEntrega(p.tiempoEntrega) || config.entrega)}.</div>`;
     } else {
       cuerpo = vMedidas(p);
     }
@@ -688,8 +732,9 @@
         <label class="et" for="f-area">¿Qué es o dónde va?</label>
         <div class="chips">${lugaresRapidos(estado.actual)
           .map(([a, u]) => `<button class="chip ${f.area === a ? 'sel' : ''}" data-accion="area-rapida" data-a="${esc(a)}" data-u="${u || ''}">${esc(a)}</button>`)
+          .concat(`<button class="chip chip-otro ${f.areaOtro ? 'sel' : ''}" data-accion="area-otro">✏️ Otro</button>`)
           .join('')}</div>
-        <div class="con-mic"><input id="f-area" value="${esc(f.area)}" placeholder="Escriba otro" autocomplete="off">${micBoton('f-area', 'lugar')}</div>
+        <div class="con-mic ${f.areaOtro ? 'resaltado' : ''}"><input id="f-area" value="${esc(f.area)}" placeholder="Escriba o diga aquí qué es o dónde va" autocomplete="off">${micBoton('f-area', 'lugar')}</div>
         <label class="et">¿Cómo se cobra?</label>
         <div class="segmento tres">
           <button class="${f.unidad === 'ml' ? 'sel' : ''}" data-accion="unidad" data-u="ml">Por metro lineal</button>
@@ -732,7 +777,8 @@
         <button class="btn-grande" data-accion="ir-paso" data-paso="2">🪨 Material</button>
         <button class="btn-grande" data-accion="ir-paso" data-paso="3">🛠 Trabajo</button>
         <button class="btn-grande" data-accion="ir-paso" data-paso="4">✅ Qué incluye</button>
-        <button class="btn-grande" data-accion="ir-paso" data-paso="5">📏 Medidas</button>
+        <button class="btn-grande" data-accion="ir-paso" data-paso="5">🕒 Entrega</button>
+        <button class="btn-grande" data-accion="ir-paso" data-paso="6">📏 Medidas</button>
       </div>
       <details class="mas">
         <summary>Más opciones (fecha, entrega, texto)</summary>
@@ -777,7 +823,7 @@
     return `
       <h1 class="pregunta">Ajustes</h1>
       <div class="tarjeta"><h2>Datos de la empresa</h2>
-        ${campo('empresa', 'Nombre (logo)')}${campo('servicios', 'Servicios (separados por coma)')}${campo('direccion', 'Dirección')}
+        ${campo('empresa', 'Nombre (logo)')}${campo('servicios', 'Materiales que trabaja (separados por coma)')}${campo('especialidades', 'Trabajos que hace (aparecen bajo los materiales)')}${campo('direccion', 'Dirección')}
         ${campo('telefonos', 'Teléfonos')}${campo('email', 'E-mail')}${campo('ruc', 'RUC')}${campo('contratista', 'Contratista que firma')}
       </div>
       <div class="tarjeta"><h2>Valores por defecto</h2>
@@ -1018,6 +1064,10 @@
       ? // precio fijo: si la línea venía con metros (p. ej. "1.80 ml = 300"), se conservan
         { area: capitalizar(f.area), cantidad: f.unidadOriginal && f.unidadOriginal !== 'fijo' ? f.cantidad : null, unidad: f.unidadOriginal && f.unidadOriginal !== 'fijo' && f.cantidad ? f.unidadOriginal : 'fijo', precio: null, subtotal: f.total }
       : { area: capitalizar(f.area), cantidad: f.cantidad, unidad: f.unidad, precio: f.precio, subtotal: r2(f.cantidad * f.precio) };
+    if (!lugaresRapidos(estado.actual).some(([a]) => a.toLowerCase() === l.area.toLowerCase())) {
+      config.areasPropias = [l.area, ...(config.areasPropias || []).filter((x) => x.toLowerCase() !== l.area.toLowerCase())].slice(0, 8);
+      escribir(CLAVE_CONFIG, config);
+    }
     const g = estado.actual.grupos[f.g];
     if (f.l === null) g.lineas.push(l);
     else g.lineas[f.l] = l;
@@ -1052,6 +1102,7 @@
       if (!trabajosDe(p).length && !(p.textoManual && p.descripcion)) return aviso('Toque al menos un trabajo, o escriba otro.');
     }
     if (n === 4) agregarIncluyePropio();
+    if (n === PASO_ENTREGA) p.tiempoEntrega = normalizarEntrega(p.tiempoEntrega) || config.entrega;
     if (n === PASO_MEDIDAS) {
       if (estado.form && !guardarForm()) return;
       const lineas = p.grupos.flatMap((g) => g.lineas);
@@ -1203,6 +1254,22 @@
         render(true);
         break;
       }
+      case 'entrega':
+        p.tiempoEntrega = b.dataset.t;
+        guardarActual();
+        render(true);
+        break;
+      case 'area-otro':
+        leerForm();
+        estado.form.area = '';
+        estado.form.areaOtro = true;
+        render(true);
+        {
+          const fa = $('#f-area');
+          fa.focus();
+          fa.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        break;
       case 'agregar-incluye':
         if (!agregarIncluyePropio()) aviso('Escriba o diga qué incluye primero.');
         break;
@@ -1425,6 +1492,7 @@
         actualizarTextos(p);
       }
       if (k === 'color') actualizarTextos(p);
+      if (k === 'fecha') p.fechaManual = true;
       if ((k === 'titulo' || k === 'descripcion') && estado.vista === 'revisar') p.textoManual = true;
       if (estado.vista === 'revisar') pintarPronto();
       guardarPronto();

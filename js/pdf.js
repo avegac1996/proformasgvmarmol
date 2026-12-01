@@ -230,15 +230,25 @@
       d.texto(L + 70, 82, partes.slice(1).join(' '), { size: 13, bold: true, color: BLANCO, alinear: 'centro' });
     }
     d.texto(R, 52, 'PROFORMA', { size: 26, bold: true, color: AZUL, alinear: 'derecha' });
-    d.texto(R, 72, 'N.º ' + numero, { size: 12.5, bold: true, color: TEXTO, alinear: 'derecha' });
-    d.texto(R, 88, fechaLarga(p.fecha), { size: 10, color: SUAVE, alinear: 'derecha' });
+    d.texto(R, 74, 'N.º ' + numero, { size: 13, bold: true, color: TEXTO, alinear: 'derecha' });
 
     let y = 114;
     d.linea(L, y, R, y, { color: AZUL, grosor: 1.6 });
     y += 15;
-    d.texto(L, y, servicios.join('   •   '), { size: 9.5, bold: true, color: AZUL });
+    // Materiales (azul) y, debajo, los trabajos que hace; el RUC a la derecha.
     d.texto(R, y, 'RUC: ' + (cfg.ruc || ''), { size: 9.5, bold: true, color: TEXTO, alinear: 'derecha' });
-    y += 13;
+    const anchoServ = W - 130;
+    for (const t of partirLineas(servicios.join('  •  '), anchoServ, 9.5, true)) {
+      d.texto(L, y, t, { size: 9.5, bold: true, color: AZUL });
+      y += 12.5;
+    }
+    if (cfg.especialidades) {
+      for (const t of partirLineas(cfg.especialidades, anchoServ, 8.5)) {
+        d.texto(L, y, t, { size: 8.5, color: SUAVE });
+        y += 11.5;
+      }
+    }
+    y += 2;
     let w = d.texto(L, y, 'Dir.: ', { size: 9, bold: true, color: SUAVE });
     w += d.texto(L + w, y, (cfg.direccion || '') + '      ', { size: 9, color: SUAVE });
     w += d.texto(L + w, y, 'Telf.: ', { size: 9, bold: true, color: SUAVE });
@@ -249,7 +259,9 @@
 
     // ---- título
     y += 30;
-    for (const t of partirLineas(String(p.titulo || '').toUpperCase(), W, 14, true)) {
+    // Como la original: el título siempre empieza con "PROFORMA DE"
+    const titulo = String(p.titulo || '').trim().replace(/^proforma\s+(de\s+)?/i, '');
+    for (const t of partirLineas(('PROFORMA DE ' + titulo).toUpperCase(), W, 14, true)) {
       d.texto(306, y, t, { size: 14, bold: true, color: TEXTO, alinear: 'centro' });
       y += 17;
     }
@@ -262,19 +274,30 @@
     d.texto(L + 14, y + 15, 'ATENCIÓN', { size: 7.5, bold: true, color: AZUL });
     d.texto(L + 14, y + 31, p.atencion || '', { size: 12, bold: true, color: TEXTO });
     if (p.cliente) d.texto(L + 14, y + 46, p.cliente, { size: 10, color: SUAVE });
+    // Fecha en que se genera / envía la proforma
     const xd = L + 330;
-    d.texto(xd, y + 15, 'TIEMPO DE ENTREGA', { size: 7.5, bold: true, color: AZUL });
-    d.texto(xd, y + 31, p.tiempoEntrega || cfg.entrega || '', { size: 11, bold: true, color: TEXTO });
+    d.texto(xd, y + 15, 'FECHA', { size: 7.5, bold: true, color: AZUL });
+    d.texto(xd, y + 31, fechaLarga(p.fecha), { size: 11, bold: true, color: TEXTO });
     y += altoCaja + 24;
 
-    // ---- descripción
+    // ---- descripción y, debajo, qué incluye
     const desc = String(p.descripcion || '').trim().replace(/\.?$/, p.descripcion ? '.' : '');
-    if (desc) {
+    if (desc || p.incluye) {
       d.texto(L, y, 'DESCRIPCIÓN DEL TRABAJO', { size: 8.5, bold: true, color: AZUL });
       y += 15;
       for (const t of partirLineas(desc, W, 10.5)) {
         d.texto(L, y, t, { size: 10.5, color: TEXTO });
         y += 14.5;
+      }
+      if (p.incluye) {
+        y += 3;
+        partirLineas('Incluye: ' + p.incluye + '.', W, 10.5).forEach((t, i) => {
+          if (i === 0) {
+            const wi = d.texto(L, y, 'Incluye:', { size: 10.5, bold: true, color: TEXTO });
+            d.texto(L + wi + 3, y, t.slice(8).trim(), { size: 10.5, color: TEXTO });
+          } else d.texto(L, y, t, { size: 10.5, color: TEXTO });
+          y += 14.5;
+        });
       }
       y += 8;
     }
@@ -353,9 +376,11 @@
     // ---- condiciones (izquierda) y firma (derecha)
     const anticipo = Number(p.anticipo);
     const anchoCond = 300;
-    // (el tiempo de entrega ya va en el recuadro del cliente)
-    const items = [['Forma de pago:', `${anticipo}% al inicio de obra y ${100 - anticipo}% contra entrega.`]];
-    if (p.incluye) items.push(['Incluye:', `${p.incluye}.`]);
+    // Como en la proforma original: forma de pago, tiempo de entrega y nota van abajo.
+    const items = [
+      ['Forma de pago:', `${anticipo}% al inicio de obra y ${100 - anticipo}% contra entrega.`],
+      ['Tiempo aproximado de entrega:', `${p.tiempoEntrega || cfg.entrega}.`],
+    ];
     if (cfg.nota) items.push(['Nota:', cfg.nota]);
     const partidos = items.map(([et, t]) => partirLineas(et + ' ' + t, anchoCond - 14, 9.5));
     const altoCond = 18 + partidos.reduce((a, ls) => a + ls.length * 12.5 + 4, 0);

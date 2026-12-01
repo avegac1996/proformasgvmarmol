@@ -246,3 +246,5 @@ details.mas summary { min-height: 52px; display: flex; align-items: center; font
 .modal-caja .btn-gigante { text-decoration: none; }
 .modal-caja .btn-sec { margin-top: 8px; }
 .advertencias .btn-grande { margin-top: 10px; }
+.chip-otro { border-style: dashed; }
+.con-mic.resaltado input { border-color: var(--azul); box-shadow: 0 0 0 3px var(--azul-fondo); }
