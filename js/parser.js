@@ -457,7 +457,8 @@
 
     if (!medidas.length) r.advertencias.push('No se encontraron medidas. Dicte, por ejemplo: "cocina 3 metros por 120".');
 
-    r.tipo = detectarTipo([r.titulo, r.descripcion, ...r.grupos.map((g) => g.nombre)].join(' '), r.modo);
+    // Con un solo grupo, "sinterizada o cuarzo" es una alternativa, no una mezcla.
+    r.tipo = detectarTipo([r.titulo, r.descripcion, ...r.grupos.map((g) => g.nombre)].join(' '), r.grupos.length > 1 ? r.modo : 'opciones');
     if (!r.titulo) r.titulo = tituloPorTipo(r.tipo);
     return r;
   }
@@ -468,5 +469,5 @@
     return tipo.toLowerCase();
   }
 
-  return { interpretar, normalizar, detectarTipo, tituloPorTipo, redondear, TIPOS };
+  return { interpretar, normalizar, detectarTipo, tituloPorTipo, redondear, formatearAtencion, nombrePropio, TIPOS };
 });

@@ -4,7 +4,15 @@
 
 Aplicación web estática (sin servidor ni base de datos) para crear las proformas de **GV Mármol** dictando por voz. El usuario dicta (o pega un mensaje de WhatsApp), la app interpreta el texto, arma la proforma, recalcula todo y genera el PDF tamaño Carta con el formato que antes se hacía en Word.
 
-Idioma de la interfaz, del código de dominio y de los documentos: **español (Ecuador)**. Los usuarios usan principalmente el **celular**: todo cambio de interfaz debe probarse a 375 px de ancho.
+Idioma de la interfaz, del código de dominio y de los documentos: **español (Ecuador)**.
+
+**Usuario principal: el dueño, de 65 años, solo y desde el celular.** Por eso:
+- Una sola pregunta por pantalla (pasos guiados), letra base 19 px, botones de 56–84 px de alto, nada de texto gris claro.
+- Tocar antes que escribir: opciones en botones grandes (`MATERIALES`, `TRABAJOS`, `AREAS_RAPIDAS` en `js/app.js`), micrófono al lado de cada campo de texto.
+- Enviar = un toque: el PDF se arma en el teléfono y se comparte con `navigator.share` (WhatsApp). Nada de diálogos de impresión.
+- Todo cambio de interfaz se prueba a 375 px de ancho y debe seguir siendo así de simple. Lo avanzado va en "Más opciones" o en Ajustes.
+
+**Colores**: solo los de la proforma original (sacados del PDF de Word): azul del logo `#375f92`, azul del e-mail `#4f81bc`, grises de tabla `#a0a0a0` / `#e3e3e3`, negro y blanco. No introducir otros colores de marca (el rojo `#b3261e` solo para errores y borrar).
 
 Repositorio: https://github.com/avegac1996/proformasgvmarmol (público; se publica con GitHub Pages desde `main`).
 
@@ -12,12 +20,15 @@ Repositorio: https://github.com/avegac1996/proformasgvmarmol (público; se publi
 
 | Archivo | Qué hace |
 |---|---|
-| `index.html` | Página única. Carga `js/parser.js` y `js/app.js` sin bundler. |
-| `css/estilos.css` | Diseño celular primero (≥600 px tablet, ≥1100 px dos columnas) y `@media print` tamaño Carta. Clases `.h-*` = hoja de la proforma. |
-| `js/parser.js` | `ProformaParser.interpretar(texto)` → proforma. UMD: funciona en navegador y en Node. Sin dependencias. |
-| `js/app.js` | Pantallas (lista, editor, ajustes), dictado (Web Speech API, `es-EC`), guardado en `localStorage`, PDF con `window.print()`, conexión con Google Drive. |
-| `drive/Codigo.gs` | Google Apps Script que el usuario instala en su cuenta: guarda JSON y PDF de cada proforma en una carpeta de Drive. |
-| `tests/parser.test.js` | Pruebas del intérprete con `node:test` (`npm test`). |
+| `index.html` | Página única. Carga `js/parser.js`, `js/pdf.js` y `js/app.js` sin bundler. |
+| `css/estilos.css` | Diseño celular primero, colores de la proforma. Clases `.h-*` = vista previa de la hoja (816 px, se escala para caber). |
+| `js/parser.js` | `ProformaParser.interpretar(texto)` → proforma. UMD: navegador y Node. Sin dependencias. |
+| `js/pdf.js` | `ProformaPDF.generar(proforma, config, imagenes)` → `Uint8Array` del PDF Carta. Escrito a mano: Helvetica estándar con WinAnsiEncoding (tildes, ñ), tabla de anchos AFM para partir líneas, imágenes JPEG (firma, logo), salto de página. UMD. |
+| `js/app.js` | Pantallas: `inicio`, `paso` (1 cliente, 2 material, 3 trabajo, 4 medidas), `revisar`, `dictar`, `ajustes`. Micrófono (Web Speech API, `es-EC`), `localStorage`, envío por `navigator.share`, Google Drive. |
+| `drive/Codigo.gs` | Google Apps Script que el usuario instala en su cuenta: guarda el PDF (recibido en base64) y el JSON de cada proforma en una carpeta de Drive. |
+| `tests/` | `parser.test.js` y `pdf.test.js` con `node:test` (`npm test`). |
+
+La vista previa (`htmlHoja` en `app.js`) y el PDF (`generar` en `pdf.js`) dibujan la misma hoja por separado: un cambio de formato va en los dos.
 
 Comandos:
 - Pruebas: `npm test`
@@ -40,9 +51,10 @@ Los datos de la empresa están en `CONFIG_INICIAL` de `js/app.js` y se editan en
 ## Modelo de datos
 
 ```
-Proforma { id, numero, fecha (AAAA-MM-DD), tipo, titulo, tituloAuto, cliente, atencion,
+Proforma { id, numero (null = "Sin terminar"), fecha (AAAA-MM-DD), material, trabajo (clave de TRABAJOS),
+           tipo, titulo, textoManual (no regenerar título/descripción), cliente, atencion,
            descripcion, incluye, modo: 'suma' | 'opciones', grupos[], tiempoEntrega,
-           anticipo (%), dictado (texto original), advertencias[], creada, actualizada }
+           anticipo (%), dictado (texto original), advertencias[], paso, creada, actualizada }
 Grupo    { nombre (material, p. ej. "Cuarzo negro"), lineas[] }
 Linea    { area, cantidad, unidad: 'ml' | 'm2' | 'u', precio (null = valor global), subtotal }
 ```
@@ -50,7 +62,8 @@ Linea    { area, cantidad, unidad: 'ml' | 'm2' | 'u', precio (null = valor globa
 - `modo = 'opciones'`: los grupos son alternativas (el cliente elige una), cada uno con su total.
 - `modo = 'suma'`: proyecto mixto o híbrido, un solo total.
 - Tipos: Piedra sinterizada, Cuarzo, Granito, Mármol, Porcelanato, Grano lavado, Piedra sinterizada o cuarzo, Mixto, Otro (`ProformaParser.TIPOS`).
-- El número se asigna al guardar por primera vez (`config.siguiente`).
+- El número se asigna al terminar los pasos (`guardarActual(true)`, usa `config.siguiente`); los borradores no gastan números.
+- Título y descripción salen de material + trabajo (`actualizarTextos`) mientras `textoManual` sea false.
 
 ## Reglas de cálculo
 
@@ -87,8 +100,7 @@ Recepción
 ## Guardado
 
 - Siempre en `localStorage` (`gv_proformas`, `gv_config`), con autoguardado. Respaldo manual: exportar/importar JSON.
-- Google Drive opcional: Ajustes guarda la URL `/exec` del Apps Script y la clave. Las peticiones son `POST` con cuerpo JSON en `text/plain` (evita el preflight de CORS). Acciones: `probar`, `guardar` (JSON en `datos/` + PDF convertido por Google desde HTML), `listar`, `eliminar`.
-- Por eso la hoja (`htmlHoja`) usa **tablas para la maquetación**, no flexbox: el conversor HTML→PDF de Google no soporta flexbox.
+- Google Drive opcional: Ajustes guarda la URL `/exec` del Apps Script y la clave. Las peticiones son `POST` con cuerpo JSON en `text/plain` (evita el preflight de CORS). Acciones: `probar`, `guardar` (JSON en `datos/` + el mismo PDF que se envía, en base64), `listar`, `eliminar`.
 - El ID de la carpeta de Drive y la clave **no** van al repositorio: se pegan en el script dentro de la cuenta del usuario.
 
 ## Privacidad
@@ -99,4 +111,4 @@ El repositorio es público. No subir: PDFs de proformas reales (`.gitignore` exc
 
 - Confirmar ortografía de la dirección ("Calle anagaes").
 - Catálogo de precios sugeridos por material (vistos: granito 101 $/ml, cuarzo/sinterizada 100–150 $/ml, aumento en counter 180 $/ml, revestimiento 135 $/m²).
-- Generar el PDF directamente (sin el diálogo de impresión) si los usuarios lo encuentran confuso en el celular.
+- El PDF no se puede ver en el visor del panel de pruebas; para revisarlo, dibujar sus instrucciones en un canvas o leerlo con `pypdf`.

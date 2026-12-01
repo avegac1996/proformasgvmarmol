@@ -39,9 +39,10 @@ function doPost(e) {
       const p = d.proforma;
       if (!p || !p.id) return salida({ ok: false, error: 'Proforma vacía' });
       guardarTexto(datos, 'proforma_' + p.id + '.json', JSON.stringify(p));
-      if (d.html && d.nombre) {
+      if (d.pdf && d.nombre) {
+        // La app envía el PDF ya armado (en base64): queda igual al que se manda por WhatsApp.
         borrarPorPrefijo(carpeta, d.prefijo);
-        const pdf = Utilities.newBlob(d.html, 'text/html', 'proforma.html').getAs('application/pdf').setName(d.nombre + '.pdf');
+        const pdf = Utilities.newBlob(Utilities.base64Decode(d.pdf), 'application/pdf', d.nombre + '.pdf');
         carpeta.createFile(pdf);
       }
       return salida({ ok: true });

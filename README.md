@@ -1,70 +1,65 @@
 # Proformas GV Mármol
 
-Aplicación web para crear las proformas de GV Mármol **dictando por voz** desde el celular o la computadora. Arma la proforma, calcula subtotales y totales, la guarda y genera el PDF en tamaño Carta.
+Aplicación para hacer las proformas de GV Mármol desde el celular, **paso a paso y con la voz**, y enviarlas por WhatsApp en PDF con un solo toque. Está pensada para que la use fácilmente una persona mayor: letra grande, botones grandes y una sola pregunta por pantalla.
 
-No necesita servidor ni base de datos: es una página estática (HTML, CSS y JavaScript).
+No necesita servidor ni base de datos: es una página estática (HTML, CSS y JavaScript) publicada en GitHub Pages.
 
-## Cómo se usa
+## Cómo se hace una proforma
 
-1. **+ Nueva** → toque **🎤 Dictar** y hable, por ejemplo:
+1. **+ Hacer una proforma nueva**
+2. **¿Para quién es?** Escribir o tocar 🎤 y decir el nombre ("arquitecto Juan Pérez"). Aparecen los clientes anteriores para tocarlos.
+3. **¿Qué material?** Tocar: piedra sinterizada, cuarzo, granito, mármol, porcelanato, "piedra sinterizada o cuarzo" u otro.
+4. **¿Qué trabajo es?** Tocar: mesones de cocina, de baño, counter, paredes, pisos, gradas u otro. La descripción se escribe sola.
+5. **Medidas y precios.** **+ Agregar medida** → tocar 🎤 **Decir la medida** y hablar: *"cocina 3 punto 20 metros por 120"*. También se puede tocar el lugar y escribir los números. El precio de la última proforma del mismo material aparece ya puesto.
+6. **📤 Enviar por WhatsApp.** Se abre el menú de compartir del teléfono con el PDF listo. También hay **Guardar PDF en el teléfono**.
 
-   > Proforma de piedra sinterizada o cuarzo, atención señora Ana López, descripción fabricación e instalación de mesones de cuarzo blanco en cocina y baños.
-   > *(pausa)* Cocina y cascada 10 metros por 120
-   > *(pausa)* Baños 2 metros por 120
-   > *(pausa)* Backsplash 7 punto 80 metros por 100
+Con **+ Agregar otro material** se puede dar una segunda opción (por ejemplo cuarzo y granito) con las mismas medidas, para que el cliente compare, o combinar materiales en un solo total.
 
-2. **✨ Crear proforma con el dictado**. También funciona si pega un mensaje de WhatsApp escrito con el mismo orden.
-3. Revise los datos. Si en el dictado había cuentas mal hechas, la app avisa y usa el valor correcto.
-4. **📄 Descargar PDF** → en la ventana de impresión elija *Guardar como PDF*.
+Las cuentas siempre las hace la app. En **Dictar todo de una vez** se puede dictar o pegar un mensaje de WhatsApp completo; si trae cuentas mal hechas, la app avisa y usa el valor correcto.
 
-Consejos para dictar:
+## Colores
 
-| Para… | Diga… |
-|---|---|
-| Medidas en metros lineales | "cocina 3 punto 20 metros por 120" |
-| Revestimientos | "paredes 18 metros cuadrados por 135" |
-| Valor global sin precio unitario | "cascada 1 punto 80 metros igual 300" |
-| Dar alternativas de material | "opción cuarzo negro … opción piedra sinterizada …" |
-| Separar si se mezclan las áreas | "nueva línea" |
-| Condiciones | "tiempo de entrega 10 días", "forma de pago 60%" |
+Son los de la proforma original en Word: azul del logo `#375f92`, azul del e-mail `#4f81bc`, grises de la tabla `#a0a0a0` y `#e3e3e3`, texto negro.
 
-Con varios materiales se elige si son **alternativas** (cada una con su total y el cliente escoge) o se **suman** (proyecto mixto o híbrido).
+## Antes de entregarle el teléfono (configuración una sola vez)
 
-El dictado funciona en **Google Chrome** (Android, Windows, Mac). En iPhone, o si el botón no aparece, use el micrófono del teclado dentro del cuadro de texto.
+1. Abrir `https://avegac1996.github.io/proformasgvmarmol/` en **Google Chrome** del teléfono.
+2. Menú ⋮ → **Agregar a pantalla principal**. Queda un ícono como una app.
+3. Tocar 🎤 una vez y **permitir el micrófono**.
+4. **⚙️ Ajustes**: subir la **foto de la firma** (sobre papel blanco), revisar los datos de la empresa y, si se usa, conectar Google Drive. **Guardar ajustes**.
+5. Hacer una proforma de prueba y enviarla por WhatsApp a uno mismo.
 
 ## Dónde se guardan las proformas
 
-- **En el navegador** del dispositivo, siempre y automáticamente. En **Mis proformas** se pueden abrir, duplicar, eliminar y hacer respaldo (descargar o cargar un archivo `.json`).
-- **En Google Drive** (opcional): cada vez que se toca *Guardar* o *Descargar PDF*, se suben el PDF y los datos a una carpeta de Drive. Desde otro dispositivo, **⟳ Traer proformas de Drive** las descarga.
+- **En el teléfono**, siempre y automáticamente (también las que quedan a medias: aparecen como "Sin terminar").
+- **En Google Drive** (opcional): al enviar, guardar el PDF o tocar **Terminar**, se suben el PDF y los datos a la carpeta de Drive. Desde otro dispositivo, **⟳ Traer proformas de Google Drive** las descarga.
+- **Respaldo** manual en Ajustes (archivo `.json`).
 
-### Conectar Google Drive (una sola vez)
+### Conectar Google Drive
 
 1. Abrir <https://script.google.com> con la cuenta dueña de la carpeta → **Nuevo proyecto**.
 2. Pegar el contenido de [`drive/Codigo.gs`](drive/Codigo.gs).
 3. Completar `CARPETA_ID` (la parte del enlace de la carpeta después de `/folders/`, sin `?usp=sharing`) y `CLAVE` (una clave inventada).
 4. **Implementar → Nueva implementación → Aplicación web**. Ejecutar como: *Yo*. Quién tiene acceso: *Cualquier usuario*. Autorizar.
 5. Copiar la URL que termina en `/exec`.
-6. En la app: **Ajustes → Google Drive** → pegar la URL y la clave → **Probar conexión** → **Guardar ajustes**.
+6. En la app: **⚙️ Ajustes → Google Drive** → pegar la URL y la clave → **Probar conexión** → **Guardar ajustes**.
 
 La clave evita que otra persona que encuentre la URL pueda escribir en la carpeta. No la publique.
 
 ## Publicarla (GitHub Pages)
 
-El dictado por voz necesita HTTPS, así que la forma más simple de usarla en el celular es GitHub Pages:
-
-1. En GitHub: **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `(root)` → Save**.
-2. En uno o dos minutos queda en `https://avegac1996.github.io/proformasgvmarmol/`.
-3. En el celular, abrir esa dirección en Chrome → menú ⋮ → **Agregar a pantalla principal**.
+**Settings → Pages → Build and deployment → Deploy from a branch → `main` / `(root)` → Save.** En uno o dos minutos queda en `https://avegac1996.github.io/proformasgvmarmol/`. El micrófono necesita HTTPS, por eso se usa Pages.
 
 ## Desarrollo
 
 ```
-index.html        estructura de la página
-css/estilos.css   diseño (celular primero) e impresión Carta
+index.html        página
+css/estilos.css   diseño (celular primero) con los colores de la proforma
 js/parser.js      interpreta el dictado → proforma
-js/app.js         pantallas, guardado, PDF, Google Drive
+js/pdf.js         arma el PDF tamaño Carta sin librerías
+js/app.js         pantallas en pasos, micrófono, guardado, envío, Google Drive
 drive/Codigo.gs   script de Google para guardar en Drive
-tests/            pruebas del intérprete
+tests/            pruebas del intérprete y del PDF
 ```
 
 Pruebas (Node 20 o superior): `npm test`

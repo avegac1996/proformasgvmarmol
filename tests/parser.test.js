@@ -22,6 +22,7 @@ Backsplash o pared
   assert.equal(r.atencion, 'Sra. Ana');
   assert.equal(r.descripcion, 'Fabricación e instalación de cuarzo o piedra sinterizada en muebles de cocina backsplash y baños');
   assert.equal(r.modo, 'suma');
+  assert.equal(r.tipo, 'Piedra sinterizada o cuarzo');
   assert.deepEqual(resumen(r), [
     {
       nombre: '',
