@@ -89,17 +89,17 @@
     AREAS_RAPIDAS.forEach((a) => mapa.has(a) || mapa.set(a, null));
     return [...mapa.entries()].slice(0, 18);
   }
-  // Orden de los pasos: material, cliente, descripción, qué incluye, medidas, entrega.
-  const PASO_MATERIAL = 1;
-  const PASO_CLIENTE = 2;
+  // Orden de los pasos: cliente, material, descripción, qué incluye, medidas, entrega.
+  const PASO_CLIENTE = 1;
+  const PASO_MATERIAL = 2;
   const PASO_DESCRIPCION = 3;
   const PASO_INCLUYE = 4;
   const PASO_MEDIDAS = 5;
   const PASO_ENTREGA = 6;
   const PASOS = 6;
   const PREGUNTAS = {
-    [PASO_MATERIAL]: '¿Proforma de qué?',
     [PASO_CLIENTE]: '¿Para quién es la proforma?',
+    [PASO_MATERIAL]: '¿Proforma de qué?',
     [PASO_DESCRIPCION]: 'Descripción del trabajo',
     [PASO_INCLUYE]: '¿Qué incluye el precio?',
     [PASO_MEDIDAS]: 'Medidas y precios',
@@ -108,6 +108,8 @@
   // Materiales para tocar: los fijos y los que el usuario agregó (config.materialesPropios).
   const materialesTodos = () => [...new Set([...MATERIALES, ...(config.materialesPropios || [])])];
   const MAX_DESCRIPCIONES = 20;
+  // Una descripción guardada que no se usa en 3 meses se borra sola (config.descripcionesUso = { texto: fecha ISO }).
+  const DIAS_DESCRIPCION = 90;
   const ENTREGAS = ['5 días', '7 días', '10 días', '15 días', '20 días', '30 días', 'A convenir'];
   // "15" -> "15 días"; "una semana" se deja como está
   const normalizarEntrega = (t) => {
@@ -148,6 +150,27 @@
     config.siguiente = Math.max(config.siguiente || 1, 1996, Math.max(0, ...proformas.map((p) => p.numero || 0)) + 1);
     config.numeracion1996 = true;
     escribir(CLAVE_CONFIG, config);
+  }
+  // Una sola vez: borrar las 4 descripciones guardadas más recientes (pedido del usuario, diciembre 2026).
+  if (!config.limpiezaDescripciones4) {
+    config.descripciones = (config.descripciones || []).slice(4);
+    config.limpiezaDescripciones4 = true;
+    escribir(CLAVE_CONFIG, config);
+  }
+  limpiarDescripciones();
+
+  // Pone fecha de uso a las descripciones que no tienen y borra las que no se usan hace más de 3 meses.
+  function limpiarDescripciones() {
+    const ahora = Date.now();
+    const uso = Object.assign({}, config.descripcionesUso);
+    const lista = (config.descripciones || []).filter((d) => {
+      if (!uso[d]) uso[d] = new Date(ahora).toISOString();
+      return ahora - Date.parse(uso[d]) <= DIAS_DESCRIPCION * 864e5;
+    });
+    config.descripcionesUso = Object.fromEntries(lista.map((d) => [d, uso[d]]));
+    const cambio = lista.length !== (config.descripciones || []).length || Object.keys(uso).length !== lista.length;
+    config.descripciones = lista;
+    if (cambio) escribir(CLAVE_CONFIG, config);
   }
 
   const estado = { vista: 'inicio', actual: null, paso: 1, desdeRevisar: false, form: null, filtro: '' };
@@ -673,6 +696,9 @@
                  .join('')}</div>`
             : '<p class="sub">Las descripciones que escriba se guardan aquí para usarlas otra vez.</p>'
         }
+        ${
+          guardadas.length ? '<p class="sub">Las que no se usen en 3 meses se borran solas.</p>' : ''
+        }
         <h2 class="titulo-seccion">Trabajos que lleva</h2>
         <p class="sub">Toque los que lleva y el texto de arriba se arma solo. Puede elegir varios.</p>
         <div class="tiles">
@@ -823,8 +849,8 @@
       <div class="hoja-marco"><div id="hoja" class="hoja"></div></div>
       <h2 class="titulo-seccion">¿Quiere cambiar algo?</h2>
       <div class="cambios">
-        <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_MATERIAL}">🪨 Material</button>
         <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_CLIENTE}">👤 Cliente</button>
+        <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_MATERIAL}">🪨 Material</button>
         <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_DESCRIPCION}">🛠 Descripción</button>
         <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_INCLUYE}">✅ Qué incluye</button>
         <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_MEDIDAS}">📏 Medidas</button>
@@ -1113,6 +1139,8 @@
     }
     lista = [d, ...lista.filter((x) => x !== d)].slice(0, MAX_DESCRIPCIONES);
     config.descripciones = lista;
+    config.descripcionesUso = Object.assign({}, config.descripcionesUso, { [d]: new Date().toISOString() });
+    limpiarDescripciones();
     escribir(CLAVE_CONFIG, config);
     estado.descOrigen = null;
     estado.descReemplazar = false;
@@ -1406,6 +1434,7 @@
         const d = (config.descripciones || [])[i];
         if (d === undefined || !confirm(`¿Borrar esta descripción guardada?\n\n${d}`)) break;
         config.descripciones.splice(i, 1);
+        limpiarDescripciones();
         escribir(CLAVE_CONFIG, config);
         estado.descOrigen = null;
         estado.descReemplazar = false;
