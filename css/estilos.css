@@ -248,3 +248,15 @@ details.mas summary { min-height: 52px; display: flex; align-items: center; font
 .advertencias .btn-grande { margin-top: 10px; }
 .chip-otro { border-style: dashed; }
 .con-mic.resaltado input { border-color: var(--azul); box-shadow: 0 0 0 3px var(--azul-fondo); }
+
+/* Paso "Descripción del trabajo": material elegido y descripciones guardadas */
+.material-elegido { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 12px; }
+.btn-link { border: none; background: none; color: var(--azul); font-weight: 700; text-decoration: underline; padding: 6px 4px; min-height: 44px; }
+.desc-lista { display: flex; flex-direction: column; gap: 8px; }
+.desc-item { display: flex; gap: 8px; align-items: stretch; }
+.desc-usar {
+  flex: 1; min-width: 0; text-align: left; padding: 12px 14px; min-height: 58px; border-radius: 14px;
+  border: 2px solid var(--gris-claro); background: var(--blanco); line-height: 1.35;
+}
+.desc-item.sel .desc-usar { border-color: var(--azul); background: var(--azul-fondo); }
+#f-descripcion { min-height: 130px; line-height: 1.4; }

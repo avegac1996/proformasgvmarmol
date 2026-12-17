@@ -7,12 +7,13 @@ No necesita servidor ni base de datos: es una página estática (HTML, CSS y Jav
 ## Cómo se hace una proforma
 
 1. **+ Hacer una proforma nueva**
-2. **¿Para quién es?** Escribir o tocar 🎤 y decir el nombre ("arquitecto Juan Pérez"). Aparecen los clientes anteriores para tocarlos.
-3. **¿Qué material?** Tocar: piedra sinterizada, cuarzo, granito, mármol, porcelanato, "piedra sinterizada o cuarzo" u otro. Abajo aparece **Color** (opcional): tocar uno, escribirlo o dictarlo; si no se quiere poner, solo **Siguiente**.
-4. **¿Qué trabajo es?** Tocar **todos** los que lleva (mesones de cocina, de baño, counter, barrederas, paredes, pisos, gradas, arreglos…). Si falta alguno, escribirlo o dictarlo en **¿Lleva otro trabajo?** → queda guardado como botón para la próxima vez. La descripción se escribe sola y se ve abajo.
+2. **¿Proforma de qué?** Tocar el material: piedra sinterizada, cuarzo, granito, mármol, porcelanato, "piedra sinterizada o cuarzo". Si no está, escribirlo o dictarlo en **¿No está en la lista?** → **Agregar a la lista**: queda como botón para la próxima vez. Abajo aparece **Color** (opcional): tocar uno, escribirlo o dictarlo; si no se quiere poner, solo **Siguiente**.
+3. **¿Para quién es?** Escribir o tocar 🎤 y decir el nombre ("arquitecto Juan Pérez"). Aparecen los clientes anteriores para tocarlos.
+4. **Descripción del trabajo.** Arriba se ve el material elegido y el cuadro **En la proforma dirá**, que se puede corregir o escribir completo (el teléfono subraya las palabras mal escritas). Debajo están las **Descripciones guardadas**: cada descripción que se usa queda guardada; al tocar una se pone en el cuadro (con el material de esta proforma) y se le cambia lo que haga falta. Si se cambia, se elige **Como otra nueva** o **Corregir la guardada** (reemplaza la que estaba mal escrita). 🗑 borra una guardada. Al final, **Trabajos que lleva** (mesones de cocina, de baño, counter, barrederas, pisos, arreglos…): tocarlos arma el texto solo.
 5. **¿Qué incluye el precio?** Marcar o quitar: materiales, transporte, mano de obra, instalación, salpicaderos, perforaciones, filo redondo, pulido, retiro de escombros, o agregar otro.
 6. **Medidas y precios.** **+ Agregar medida** → tocar 🎤 **Decir la medida** (*"cocina 3 punto 20 metros por 120"*, *"arreglo de mesón valor 100"*) o tocar el lugar y escribir. En **¿Cómo se cobra?** se elige *por metro lineal*, *por metro cuadrado* o **precio fijo** (arreglos, instalaciones). El precio de la última proforma del mismo material aparece ya puesto.
-7. **📤 Enviar por WhatsApp.** Se abre el menú de compartir del teléfono con el PDF listo. También hay **Guardar PDF en el teléfono**.
+7. **¿En cuánto tiempo se entrega?** Tocar 5, 7, 10… días o escribir otro tiempo. **✔ Terminar**.
+8. **📤 Enviar por WhatsApp.** Se abre el menú de compartir del teléfono con el PDF listo. También hay **Guardar PDF en el teléfono**.
 
 Con **+ Agregar otro material** se puede dar una segunda opción (por ejemplo cuarzo y granito) con las mismas medidas, para que el cliente compare, o combinar materiales en un solo total.
 

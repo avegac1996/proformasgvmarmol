@@ -89,10 +89,25 @@
     AREAS_RAPIDAS.forEach((a) => mapa.has(a) || mapa.set(a, null));
     return [...mapa.entries()].slice(0, 18);
   }
-  const PREGUNTAS = { 1: '¿Para quién es la proforma?', 2: '¿Qué material?', 3: '¿Qué trabajo es?', 4: '¿Qué incluye el precio?', 5: '¿En cuánto tiempo se entrega?', 6: 'Medidas y precios' };
+  // Orden de los pasos: material, cliente, descripción, qué incluye, medidas, entrega.
+  const PASO_MATERIAL = 1;
+  const PASO_CLIENTE = 2;
+  const PASO_DESCRIPCION = 3;
+  const PASO_INCLUYE = 4;
+  const PASO_MEDIDAS = 5;
+  const PASO_ENTREGA = 6;
   const PASOS = 6;
-  const PASO_MEDIDAS = 6;
-  const PASO_ENTREGA = 5;
+  const PREGUNTAS = {
+    [PASO_MATERIAL]: '¿Proforma de qué?',
+    [PASO_CLIENTE]: '¿Para quién es la proforma?',
+    [PASO_DESCRIPCION]: 'Descripción del trabajo',
+    [PASO_INCLUYE]: '¿Qué incluye el precio?',
+    [PASO_MEDIDAS]: 'Medidas y precios',
+    [PASO_ENTREGA]: '¿En cuánto tiempo se entrega?',
+  };
+  // Materiales para tocar: los fijos y los que el usuario agregó (config.materialesPropios).
+  const materialesTodos = () => [...new Set([...MATERIALES, ...(config.materialesPropios || [])])];
+  const MAX_DESCRIPCIONES = 20;
   const ENTREGAS = ['5 días', '7 días', '10 días', '15 días', '20 días', '30 días', 'A convenir'];
   // "15" -> "15 días"; "una semana" se deja como está
   const normalizarEntrega = (t) => {
@@ -218,6 +233,7 @@
       tipo: '',
       titulo: '',
       textoManual: false,
+      tituloManual: false,
       cliente: '',
       atencion: '',
       descripcion: '',
@@ -237,7 +253,15 @@
   /* Arma título y descripción con el material y TODOS los trabajos elegidos:
      "Fabricación e instalación de mesones de cocina y baño y barrederas en granito. Arreglo de mesones. Colocación de plancha en pared" */
   function actualizarTextos(p) {
-    if (p.textoManual) return;
+    // Proformas viejas no tienen tituloManual: ahí textoManual protegía título y descripción.
+    const tituloFijo = p.tituloManual ?? p.textoManual;
+    const titulo = p.titulo;
+    const descripcion = p.descripcion;
+    armarTextos(p);
+    if (tituloFijo) p.titulo = titulo;
+    if (p.textoManual) p.descripcion = descripcion;
+  }
+  function armarTextos(p) {
     const ks = trabajosDe(p);
     const mat = (p.material || '').toLowerCase();
     let fab = ks.filter((k) => TRABAJOS[k] && !TRABAJOS[k].servicio).map((k) => TRABAJOS[k].frase);
@@ -572,7 +596,29 @@
     const p = estado.actual;
     const n = estado.paso;
     let cuerpo = '';
-    if (n === 1) {
+    if (n === PASO_MATERIAL) {
+      const lista = materialesTodos();
+      if (p.material && !lista.includes(p.material)) lista.push(p.material);
+      cuerpo = `
+        <p class="sub">Toque el material.</p>
+        <div class="tiles">
+          ${lista.map((m) => `<button class="tile ${p.material === m ? 'sel' : ''}" data-accion="material" data-m="${esc(m)}">${p.material === m ? '✓ ' : ''}${esc(m)}</button>`).join('')}
+        </div>
+        <div class="campo otro-trabajo">
+          <label for="f-material-nuevo">¿No está en la lista? Escríbalo aquí</label>
+          <div class="con-mic"><input id="f-material-nuevo" autocomplete="off" spellcheck="true" lang="es" autocapitalize="sentences" placeholder="Ej.: Granito importado">${micBoton('f-material-nuevo', 'material')}</div>
+          <button class="btn-grande ancho" data-accion="agregar-material"><span class="mas-icono">+</span> Agregar a la lista</button>
+        </div>
+        ${
+          p.material
+            ? `<div class="campo color-campo">
+                <label for="f-color">Color <small>(opcional: si no quiere ponerlo, toque Siguiente)</small></label>
+                <div class="chips">${COLORES.map((c) => `<button class="chip ${p.color === c ? 'sel' : ''}" data-accion="color" data-c="${c}">${c}</button>`).join('')}</div>
+                <div class="con-mic"><input id="f-color" data-campo-p="color" value="${esc(p.color || '')}" autocomplete="off" spellcheck="true" lang="es" placeholder="Escriba otro color">${micBoton('f-color', 'color')}</div>
+              </div>`
+            : ''
+        }`;
+    } else if (n === PASO_CLIENTE) {
       const previos = [...new Map(proformas.filter((x) => x.id !== p.id && x.atencion).map((x) => [x.atencion, x])).values()].slice(0, 4);
       cuerpo = `
         <div class="campo">
@@ -591,34 +637,44 @@
           <label for="f-cliente">Empresa o conjunto <small>(solo si tiene)</small></label>
           <div class="con-mic"><input id="f-cliente" data-campo-p="cliente" value="${esc(p.cliente)}" autocomplete="off" placeholder="Ej.: Conjunto Los Álamos">${micBoton('f-cliente', 'empresa')}</div>
         </div>`;
-    } else if (n === 2) {
-      const otro = p.material && !MATERIALES.includes(p.material);
-      cuerpo = `
-        <p class="sub">Toque una opción.</p>
-        <div class="tiles">
-          ${MATERIALES.map((m) => `<button class="tile ${p.material === m ? 'sel' : ''}" data-accion="material" data-m="${m}">${m}</button>`).join('')}
-          <button class="tile ${otro || estado.materialOtro ? 'sel' : ''}" data-accion="material" data-m="">Otro material</button>
-        </div>
-        ${
-          otro || estado.materialOtro
-            ? `<div class="campo"><label for="f-material">¿Cuál material?</label><div class="con-mic"><input id="f-material" data-campo-p="material" value="${esc(otro ? p.material : '')}" autocomplete="off">${micBoton('f-material', 'material')}</div></div>`
-            : ''
-        }
-        ${
-          p.material
-            ? `<div class="campo color-campo">
-                <label for="f-color">Color <small>(opcional: si no quiere ponerlo, toque Siguiente)</small></label>
-                <div class="chips">${COLORES.map((c) => `<button class="chip ${p.color === c ? 'sel' : ''}" data-accion="color" data-c="${c}">${c}</button>`).join('')}</div>
-                <div class="con-mic"><input id="f-color" data-campo-p="color" value="${esc(p.color || '')}" autocomplete="off" placeholder="Escriba otro color">${micBoton('f-color', 'color')}</div>
-              </div>`
-            : ''
-        }`;
-    } else if (n === 3) {
+    } else if (n === PASO_DESCRIPCION) {
       const elegidos = trabajosDe(p);
       const propios = [...(config.trabajosPropios || []), ...elegidos.filter((k) => !TRABAJOS[k])];
       const todos = [...Object.keys(TRABAJOS), ...new Set(propios)];
+      const guardadas = config.descripciones || [];
+      const material = [p.material, p.color ? 'color ' + p.color : ''].filter(Boolean).join(' ');
       cuerpo = `
-        <p class="sub">Toque <b>todos</b> los que lleva. Puede elegir varios.</p>
+        <div class="vista-texto material-elegido"><b>Material:</b> ${esc(material || 'sin elegir')} <button class="btn-link" data-accion="ir-material">Cambiar</button></div>
+        <div class="campo">
+          <label for="f-descripcion">En la proforma dirá: <small>(toque el texto para corregirlo o escribir otro)</small></label>
+          <div class="con-mic"><textarea id="f-descripcion" data-campo-p="descripcion" rows="5" spellcheck="true" lang="es" autocapitalize="sentences" placeholder="Ej.: Fabricación e instalación de mesones de cocina en granito negro">${esc(p.descripcion)}</textarea>${micBoton('f-descripcion', 'descripción')}</div>
+          ${p.textoManual && elegidos.length ? '<button class="btn-sec" data-accion="rearmar-descripcion">↺ Volver a armar el texto con los trabajos marcados</button>' : ''}
+        </div>
+        ${
+          estado.descOrigen !== null && estado.descOrigen !== undefined && guardadas[estado.descOrigen] !== undefined
+            ? `<div class="campo"><label class="et">Si la cambia, ¿cómo se guarda?</label>
+                <div class="segmento">
+                  <button class="${estado.descReemplazar ? '' : 'sel'}" data-accion="desc-modo" data-r="">Como otra nueva</button>
+                  <button class="${estado.descReemplazar ? 'sel' : ''}" data-accion="desc-modo" data-r="1">Corregir la guardada</button>
+                </div></div>`
+            : ''
+        }
+        ${
+          guardadas.length
+            ? `<h2 class="titulo-seccion">Descripciones guardadas</h2>
+               <p class="sub">Toque una para usarla. Después puede cambiarle lo que haga falta.</p>
+               <div class="desc-lista">${guardadas
+                 .map(
+                   (d, i) => `<div class="desc-item ${p.descripcion === d ? 'sel' : ''}">
+                     <button class="desc-usar" data-accion="usar-descripcion" data-i="${i}">${esc(d)}</button>
+                     <button class="btn-icono" data-accion="borrar-descripcion" data-i="${i}" aria-label="Borrar esta descripción">🗑</button>
+                   </div>`
+                 )
+                 .join('')}</div>`
+            : '<p class="sub">Las descripciones que escriba se guardan aquí para usarlas otra vez.</p>'
+        }
+        <h2 class="titulo-seccion">Trabajos que lleva</h2>
+        <p class="sub">Toque los que lleva y el texto de arriba se arma solo. Puede elegir varios.</p>
         <div class="tiles">
           ${todos
             .map((k) => {
@@ -626,14 +682,8 @@
               return `<button class="tile ${sel ? 'sel' : ''}" data-accion="trabajo" data-t="${esc(k)}" aria-pressed="${sel}">${sel ? '✓ ' : ''}${esc(TRABAJOS[k] ? TRABAJOS[k].etiqueta : capitalizar(k))}</button>`;
             })
             .join('')}
-        </div>
-        <div class="campo otro-trabajo">
-          <label for="f-otro-trabajo">¿Lleva otro trabajo que no está arriba?</label>
-          <div class="con-mic"><input id="f-otro-trabajo" autocomplete="off" placeholder="Ej.: Colocación de plancha en pared">${micBoton('f-otro-trabajo', 'otro trabajo')}</div>
-          <button class="btn-grande ancho" data-accion="agregar-trabajo"><span class="mas-icono">+</span> Agregar este trabajo</button>
-        </div>
-        ${p.descripcion ? `<div class="vista-texto"><b>En la proforma dirá:</b><br>${esc(p.descripcion)}.</div>` : ''}`;
-    } else if (n === 4) {
+        </div>`;
+    } else if (n === PASO_INCLUYE) {
       const elegidos = incluyeDe(p);
       const todos = [...new Set([...INCLUYE_OPCIONES, ...(config.incluyePropios || []), ...elegidos])];
       cuerpo = `
@@ -648,7 +698,7 @@
         </div>
         <div class="campo otro-trabajo">
           <label for="f-otro-incluye">¿Incluye algo más?</label>
-          <div class="con-mic"><input id="f-otro-incluye" autocomplete="off" placeholder="Ej.: salpicaderos de 10 cm">${micBoton('f-otro-incluye', 'qué incluye')}</div>
+          <div class="con-mic"><input id="f-otro-incluye" autocomplete="off" spellcheck="true" lang="es" placeholder="Ej.: salpicaderos de 10 cm">${micBoton('f-otro-incluye', 'qué incluye')}</div>
           <button class="btn-grande ancho" data-accion="agregar-incluye"><span class="mas-icono">+</span> Agregar</button>
         </div>
         <div class="vista-texto">${elegidos.length ? `<b>En la proforma dirá:</b><br>Incluye: ${esc(listaConY(elegidos))}.` : 'No se pondrá qué incluye.'}</div>`;
@@ -666,7 +716,7 @@
     } else {
       cuerpo = vMedidas(p);
     }
-    const etiquetaSig = estado.desdeRevisar ? '✔ Ver la proforma' : n === PASO_MEDIDAS ? '✔ Terminar' : 'Siguiente ▶';
+    const etiquetaSig = estado.desdeRevisar ? '✔ Ver la proforma' : n === PASOS ? '✔ Terminar' : 'Siguiente ▶';
     return `
       <div class="progreso">${Array.from({ length: PASOS }, (_, i) => i + 1).map((i) => `<span class="${i < n ? 'hecho' : i === n ? 'actual' : ''}"></span>`).join('')}</div>
       <p class="paso-num">Paso ${n} de ${PASOS}</p>
@@ -773,12 +823,12 @@
       <div class="hoja-marco"><div id="hoja" class="hoja"></div></div>
       <h2 class="titulo-seccion">¿Quiere cambiar algo?</h2>
       <div class="cambios">
-        <button class="btn-grande" data-accion="ir-paso" data-paso="1">👤 Cliente</button>
-        <button class="btn-grande" data-accion="ir-paso" data-paso="2">🪨 Material</button>
-        <button class="btn-grande" data-accion="ir-paso" data-paso="3">🛠 Trabajo</button>
-        <button class="btn-grande" data-accion="ir-paso" data-paso="4">✅ Qué incluye</button>
-        <button class="btn-grande" data-accion="ir-paso" data-paso="5">🕒 Entrega</button>
-        <button class="btn-grande" data-accion="ir-paso" data-paso="6">📏 Medidas</button>
+        <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_MATERIAL}">🪨 Material</button>
+        <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_CLIENTE}">👤 Cliente</button>
+        <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_DESCRIPCION}">🛠 Descripción</button>
+        <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_INCLUYE}">✅ Qué incluye</button>
+        <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_MEDIDAS}">📏 Medidas</button>
+        <button class="btn-grande" data-accion="ir-paso" data-paso="${PASO_ENTREGA}">🕒 Entrega</button>
       </div>
       <details class="mas">
         <summary>Más opciones (fecha, entrega, texto)</summary>
@@ -786,7 +836,7 @@
         <div class="campo"><label>Tiempo de entrega</label><input data-campo-p="tiempoEntrega" value="${esc(p.tiempoEntrega)}"></div>
         <div class="campo"><label>Anticipo al inicio de obra (%)</label><input data-campo-p="anticipo" inputmode="numeric" value="${esc(p.anticipo)}"></div>
         <div class="campo"><label>Título: “Proforma de…”</label><input data-campo-p="titulo" value="${esc(p.titulo)}"></div>
-        <div class="campo"><label>Descripción</label><textarea data-campo-p="descripcion" rows="3">${esc(p.descripcion)}</textarea></div>
+        <div class="campo"><label>Descripción</label><textarea data-campo-p="descripcion" rows="3" spellcheck="true" lang="es">${esc(p.descripcion)}</textarea></div>
       </details>
       <button class="btn-grande ancho principal" data-accion="terminar">✔ Terminar</button>
       <div class="enlaces">
@@ -1014,23 +1064,58 @@
     if (u !== 'fijo' && !f.precio) f.precio = precioSugerido(estado.actual, f.g, u);
   }
 
-  // Agrega lo escrito en "¿Lleva otro trabajo…?" y lo recuerda como botón para la próxima vez.
-  function agregarTrabajoPropio() {
-    const inp = $('#f-otro-trabajo');
-    const t = inp ? capitalizar(inp.value.trim().replace(/\.$/, '')) : '';
-    if (!t) return false;
-    const p = estado.actual;
-    const ks = trabajosDe(p).slice();
-    if (!ks.includes(t)) ks.push(t);
-    p.trabajos = ks;
-    delete p.trabajo;
-    p.textoManual = false;
-    config.trabajosPropios = [t, ...(config.trabajosPropios || []).filter((x) => x !== t)].slice(0, 8);
-    escribir(CLAVE_CONFIG, config);
+  // Pone el material elegido y, si la descripción la escribió a mano, cambia ahí el material anterior por el nuevo.
+  function ponerMaterial(p, m) {
+    const anterior = p.material;
+    p.material = m;
+    p.tipo = MATERIALES.includes(m) ? m : 'Otro';
+    if (p.textoManual && p.descripcion) p.descripcion = cambiarMaterialEnTexto(p.descripcion, m, anterior);
     actualizarTextos(p);
+  }
+
+  /* En una descripción guardada (de otra proforma) cambia el nombre del material por el actual:
+     "…mesones de cocina en granito" con cuarzo -> "…mesones de cocina en cuarzo". */
+  function cambiarMaterialEnTexto(texto, material, anterior) {
+    if (!material) return texto;
+    const nombres = [...new Set([...materialesTodos(), anterior].filter(Boolean))].sort((a, b) => b.length - a.length);
+    const escapar = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(^|[^a-záéíóúñü])(${nombres.map(escapar).join('|')})(?![a-záéíóúñü])`, 'gi');
+    return texto.replace(re, (_, antes, encontrado) => {
+      const igual = encontrado[0] === encontrado[0].toUpperCase();
+      return antes + (igual ? capitalizar(material) : material.charAt(0).toLowerCase() + material.slice(1));
+    });
+  }
+
+  // Agrega lo escrito en "¿No está en la lista?" como material y lo recuerda como botón.
+  function agregarMaterialPropio() {
+    const inp = $('#f-material-nuevo');
+    const m = inp ? capitalizar(inp.value.trim().replace(/\.$/, '')) : '';
+    if (!m) return false;
+    const existente = materialesTodos().find((x) => x.toLowerCase() === m.toLowerCase());
+    if (!existente) {
+      config.materialesPropios = [...(config.materialesPropios || []), m].slice(-12);
+      escribir(CLAVE_CONFIG, config);
+    }
+    ponerMaterial(estado.actual, existente || m);
     guardarActual();
     render(true);
     return true;
+  }
+
+  /* Guarda la descripción para volver a usarla. Si se tomó de una guardada y se eligió
+     "Corregir la guardada", la reemplaza; si no, queda como otra nueva al principio. */
+  function guardarDescripcion(p) {
+    const d = String(p.descripcion || '').trim().replace(/\.$/, '');
+    if (!d) return;
+    let lista = (config.descripciones || []).slice();
+    if (estado.descReemplazar && estado.descOrigen !== null && estado.descOrigen !== undefined && lista[estado.descOrigen] !== undefined) {
+      lista.splice(estado.descOrigen, 1);
+    }
+    lista = [d, ...lista.filter((x) => x !== d)].slice(0, MAX_DESCRIPCIONES);
+    config.descripciones = lista;
+    escribir(CLAVE_CONFIG, config);
+    estado.descOrigen = null;
+    estado.descReemplazar = false;
   }
 
   // Agrega lo escrito en "¿Incluye algo más?" y lo recuerda para la próxima vez.
@@ -1088,20 +1173,22 @@
   function siguiente() {
     const p = estado.actual;
     const n = estado.paso;
-    if (n === 1) {
+    if (n === PASO_MATERIAL) {
+      agregarMaterialPropio(); // si escribió un material y no tocó "Agregar", se agrega igual
+      if (!p.material) return aviso('Toque un material o escriba cuál es.');
+    }
+    if (n === PASO_CLIENTE) {
       const a = $('#f-atencion').value.trim();
       if (!a) return aviso('Escriba o diga el nombre de la persona.');
       p.atencion = P.formatearAtencion(a);
       const c = $('#f-cliente').value.trim();
       p.cliente = c ? P.nombrePropio(c) : '';
     }
-    if (n === 2 && !p.material) return aviso('Toque un material.');
-    if (n === 3) {
-      agregarTrabajoPropio(); // si escribió algo y no tocó "Agregar", se agrega igual
-      // Las proformas dictadas ya traen su descripción aunque no tengan trabajos marcados.
-      if (!trabajosDe(p).length && !(p.textoManual && p.descripcion)) return aviso('Toque al menos un trabajo, o escriba otro.');
+    if (n === PASO_DESCRIPCION) {
+      if (!String(p.descripcion || '').trim()) return aviso('Toque los trabajos o escriba la descripción.');
+      guardarDescripcion(p);
     }
-    if (n === 4) agregarIncluyePropio();
+    if (n === PASO_INCLUYE) agregarIncluyePropio();
     if (n === PASO_ENTREGA) p.tiempoEntrega = normalizarEntrega(p.tiempoEntrega) || config.entrega;
     if (n === PASO_MEDIDAS) {
       if (estado.form && !guardarForm()) return;
@@ -1110,10 +1197,10 @@
       const sinPrecio = p.grupos.flatMap((g) => g.lineas.filter(faltaPrecio).map((l) => l.area));
       if (sinPrecio.length) return aviso(`Falta el precio de: ${sinPrecio.join(', ')}.`);
     }
-    if (estado.desdeRevisar || n === PASO_MEDIDAS) {
+    if (estado.desdeRevisar || n === PASOS) {
       estado.desdeRevisar = false;
       guardarActual(true);
-      p.paso = 5;
+      p.paso = PASOS;
       irA('revisar');
       return;
     }
@@ -1141,7 +1228,8 @@
   function abrirProforma(p) {
     estado.actual = p;
     estado.form = null;
-    estado.materialOtro = false;
+    estado.descOrigen = null;
+    estado.descReemplazar = false;
     if (p.numero) {
       estado.vista = 'revisar';
     } else {
@@ -1171,7 +1259,8 @@
         estado.paso = 1;
         estado.desdeRevisar = false;
         estado.form = null;
-        estado.materialOtro = false;
+        estado.descOrigen = null;
+        estado.descReemplazar = false;
         irA('paso');
         break;
       case 'abrir':
@@ -1220,17 +1309,7 @@
         break;
       }
       case 'material':
-        if (!b.dataset.m) {
-          estado.materialOtro = true;
-          if (MATERIALES.includes(p.material)) p.material = '';
-          render(true);
-          $('#f-material').focus();
-          break;
-        }
-        estado.materialOtro = false;
-        p.material = b.dataset.m;
-        p.tipo = b.dataset.m;
-        actualizarTextos(p);
+        ponerMaterial(p, b.dataset.m);
         guardarActual();
         render(true);
         {
@@ -1281,14 +1360,61 @@
         else ks.push(b.dataset.t);
         p.trabajos = ks;
         delete p.trabajo;
-        p.textoManual = false; // eligió con los botones: se vuelve a armar el texto
+        // Si la descripción la escribió a mano, no se borra: los trabajos marcados sirven para el título y las medidas.
+        if (!String(p.descripcion || '').trim()) p.textoManual = false;
+        actualizarTextos(p);
+        guardarActual();
+        render(true);
+        if (p.textoManual) aviso('Su texto no se cambió. Para armarlo con lo marcado toque “Volver a armar el texto”.', 5000);
+        else if (p.descripcion) aviso(`Dirá: ${p.descripcion}.`, 5000);
+        break;
+      }
+      case 'agregar-material':
+        if (!agregarMaterialPropio()) aviso('Escriba o diga el material primero.');
+        break;
+      case 'ir-material':
+        estado.paso = PASO_MATERIAL;
+        render();
+        break;
+      case 'rearmar-descripcion':
+        p.textoManual = false;
         actualizarTextos(p);
         guardarActual();
         render(true);
         break;
+      case 'usar-descripcion': {
+        const i = +b.dataset.i;
+        const d = (config.descripciones || [])[i];
+        if (d === undefined) break;
+        p.descripcion = cambiarMaterialEnTexto(d, p.material);
+        p.textoManual = true;
+        estado.descOrigen = i;
+        estado.descReemplazar = false;
+        guardarActual();
+        render(true);
+        {
+          const t = $('#f-descripcion');
+          t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          t.focus();
+          t.setSelectionRange(t.value.length, t.value.length);
+        }
+        aviso('Lista. Cámbiele lo que haga falta.');
+        break;
       }
-      case 'agregar-trabajo':
-        if (!agregarTrabajoPropio()) aviso('Escriba o diga el trabajo primero.');
+      case 'borrar-descripcion': {
+        const i = +b.dataset.i;
+        const d = (config.descripciones || [])[i];
+        if (d === undefined || !confirm(`¿Borrar esta descripción guardada?\n\n${d}`)) break;
+        config.descripciones.splice(i, 1);
+        escribir(CLAVE_CONFIG, config);
+        estado.descOrigen = null;
+        estado.descReemplazar = false;
+        render(true);
+        break;
+      }
+      case 'desc-modo':
+        estado.descReemplazar = !!b.dataset.r;
+        render(true);
         break;
       case 'nueva-medida':
         abrirForm(gi, null);
@@ -1487,13 +1613,10 @@
       const k = el.dataset.campoP;
       if (k === 'anticipo') p.anticipo = Math.min(100, Math.max(0, num(el.value) ?? 0));
       else p[k] = el.value;
-      if (k === 'material') {
-        p.tipo = 'Otro';
-        actualizarTextos(p);
-      }
       if (k === 'color') actualizarTextos(p);
       if (k === 'fecha') p.fechaManual = true;
-      if ((k === 'titulo' || k === 'descripcion') && estado.vista === 'revisar') p.textoManual = true;
+      if (k === 'titulo') p.tituloManual = true;
+      if (k === 'descripcion') p.textoManual = true;
       if (estado.vista === 'revisar') pintarPronto();
       guardarPronto();
       return;
@@ -1531,6 +1654,7 @@
     Object.assign(p, {
       titulo: r.titulo,
       textoManual: true,
+      tituloManual: true,
       tipo: r.tipo,
       material: MATERIALES.includes(r.tipo) ? r.tipo : r.tipo === 'Otro' ? '' : r.tipo,
       trabajos: [],
@@ -1545,7 +1669,7 @@
     });
     if (!p.atencion) {
       guardarActual();
-      estado.paso = 1;
+      estado.paso = PASO_CLIENTE;
       estado.desdeRevisar = true;
       irA('paso');
       aviso('Falta el nombre del cliente.');
